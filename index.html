@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caddy</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="oga-core.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@600;800&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -86,6 +89,27 @@ svg.dial{width:56px;height:56px;display:block}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .seg button{min-height:44px;border-radius:6px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.best{font-size:15px;border-left:3px solid var(--green);padding-left:8px}
+.best b{font-variant-numeric:tabular-nums}
+.track{display:flex;flex-direction:column;gap:4px;font-size:14px;font-variant-numeric:tabular-nums}
+.track div{display:grid;grid-template-columns:24px 1fr auto auto;gap:8px;align-items:center}
+.track button{min-height:32px;min-width:32px;border-radius:6px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer}
+.sgp{color:var(--green);font-weight:700}.sgn{color:var(--flag);font-weight:700}
+.rounds{display:flex;flex-direction:column;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.rounds div{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
+.sgbars{display:grid;grid-template-columns:96px 1fr 48px;gap:4px 8px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.sgbars i{display:block;height:10px;border-radius:3px}
+#mapWrap{position:fixed;inset:0;z-index:50;background:var(--paper);display:none;flex-direction:column}
+#mapWrap.on{display:flex}
+#map{flex:1;min-height:0}
+.mbar{display:flex;align-items:center;gap:6px;padding:8px;background:var(--card);border-bottom:1px solid var(--rule)}
+.mbar b{flex:1;text-align:center;font-family:var(--display);font-size:24px;font-weight:800;text-transform:uppercase}
+.mbar button,.mpanel button{min-height:44px;min-width:44px;border-radius:6px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.mpanel{background:var(--card);border-top:1px solid var(--rule);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+.fmb{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.fmb b{display:block;font-family:var(--display);font-size:38px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.fmb span{font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.06em}
+.mnote{font-size:14px;color:var(--soft);min-height:20px}
 @media (max-width:360px){h1{font-size:50px}.call{font-size:42px}.targets{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -137,6 +161,23 @@ svg.dial{width:56px;height:56px;display:block}
     <div class="row"><button type="button" class="btn" id="undo">Undo last shot</button><button type="button" class="btn" id="clearlog">Forget all logged shots</button></div>
   </section>
 
+  <section aria-label="Round">
+    <h2>This round</h2>
+    <div class="fine">Track shots on any hole (by hand or from the map with GPS) and Caddy works out strokes gained with OGA's baselines for your handicap: where you gained and lost shots against a typical player of your level.</div>
+    <div id="sgbox"></div>
+    <div class="row"><button type="button" class="btn go" id="finish">Finish round and save it</button></div>
+    <div class="status" id="finishNote"></div>
+    <div id="hcpbox" class="sub"></div>
+    <div class="rounds" id="rounds"></div>
+  </section>
+
+  <section aria-label="Course map">
+    <h2>Course map</h2>
+    <div class="fine">Satellite map with each hole's green, bunkers and water from OpenStreetMap, the same free data Ace uses. Once loaded, Caddy sets every hole's direction for the wind and its uphill or downhill yards, and aims you away from the trouble.</div>
+    <div class="row"><button type="button" class="btn go" id="loadMap">Load course map data</button><button type="button" class="btn" id="openMap">Open the map</button></div>
+    <div class="status" id="mapStatus"></div>
+  </section>
+
   <section aria-label="Hole plan">
     <h2>Hole by hole</h2>
     <div class="fine" id="hNote"></div>
@@ -158,6 +199,15 @@ svg.dial{width:56px;height:56px;display:block}
     <button type="button" class="btn" id="reset" style="align-self:flex-start">Reset everything to the defaults</button>
   </section>
 </main>
+<div id="mapWrap" role="dialog" aria-label="Hole map">
+  <div class="mbar"><button type="button" id="mPrev" aria-label="Previous hole">&#9664;</button><b id="mTitle">Hole</b><button type="button" id="mNext" aria-label="Next hole">&#9654;</button><button type="button" id="mClose" aria-label="Close map">&#10005;</button></div>
+  <div id="map"></div>
+  <div class="mpanel">
+    <div class="fmb"><div><b id="mF">–</b><span>Front</span></div><div><b id="mM">–</b><span>Middle</span></div><div><b id="mB">–</b><span>Back</span></div></div>
+    <div class="mnote" id="mNote"></div>
+    <div class="chips" id="mLies"></div>
+  </div>
+</div>
 
 <script>
 /*LOGIC*/
@@ -187,7 +237,7 @@ const COURSES = {
       [7,3,5,185,null,8,0,"Back up the hill. 5i has come up short here before.",""],
       [8,3,3,200,null,0,0,"Flat, but over a dip. It has to carry all the way.",""],
       [9,3,9,162,null,0,0,"Flat. Water wraps the green: centre of the green only, no pin hunting.",""]
-    ].map(HOLE)
+    ].map(HOLE).map(h => Object.assign(h, {elevUser: true}))
   }
 };
 // Sunday 29 Nov, St Ouen's Bay, from yr.no on Saturday night. Hour -> [temp C, wind mph, from deg]
@@ -196,7 +246,7 @@ const DEFAULTS = {
   temp: 12, wind: 16, windFrom: 270, soft: 1, strike: 0.95, hcp: 6, teeHour: 10,
   course: "mielles", teeBox: "white",
   clubs: [["LW",88],["SW",106],["GW",124],["PW",137],["9i",150],["8i",161],["7i",170],["6i",177],["5i",185],["4h",214],["5w",229],["3w",240],["Dr",255]],
-  log: [],
+  log: [], rounds: [],
   holes: {mielles: COURSES.mielles.holes, wheatlands: COURSES.wheatlands.holes}
 };
 
@@ -284,7 +334,90 @@ function targets(s){
   const miss = N - gir, ud = Math.round(miss * 0.38);
   const r = C.rating && C.rating[s.teeBox];
   const toHcp = r ? Math.round(r[0] + s.hcp * r[1] / 113) : null;
-  return {gir, fir, nf, ud, miss, putts: 2 * N - ud, par, score: par + miss - ud, toHcp, N};
+  const exp = Math.round(H.reduce((t, h) => t + holeExpected(s, h, plan(s, h)), 0) * k);
+  return {gir, fir, nf, ud, miss, putts: 2 * N - ud, par, score: par + miss - ud, exp, toHcp, N};
+}
+
+// ---------- OGA-powered maths (strokes gained baselines and WHS handicap from github.com/cner-smith/opengolfapp, MIT) ----------
+const LIES = [["tee","Tee"],["fairway","Fairway"],["rough","Rough"],["sand","Sand"],["green","Green"]];
+// Expected strokes to hole out from one ball position, using OGA's handicap-bracket baselines.
+function expectedAt(pos, par, first, hcp){
+  if (pos.lie === "green") return OGA.getExpectedStrokes("putting", undefined, Math.max(1, pos.ft || 3), hcp);
+  const d = Math.max(1, pos.yds || 0);
+  if (first && par >= 4) return OGA.getExpectedStrokes("off_tee", d, undefined, hcp);
+  return OGA.expectedFromBall(d, false, hcp);
+}
+// Strokes gained for each shot of a tracked hole. Each entry is where a shot was played from; the ball is holed after the last.
+function sgHole(h, hcp){
+  const T = h.track || [];
+  const out = [];
+  for (let i = 0; i < T.length; i++){
+    const a = T[i], b = T[i + 1];
+    const start = expectedAt(a, h.par, i === 0, hcp), end = b ? expectedAt(b, h.par, false, hcp) : 0;
+    const sg = OGA.calculateShotSG(start, end) - (a.pen ? 1 : 0);
+    const cat = a.lie === "green" ? "putting" : (i === 0 && h.par >= 4) ? "off_tee" : (a.yds || 0) <= 30 ? "around_green" : "approach";
+    out.push({cat, sg, start});
+  }
+  return out;
+}
+function sgRound(holes, hcp){
+  const by = {off_tee:0, approach:0, around_green:0, putting:0};
+  let n = 0;
+  for (const h of holes) if (h.track && h.track.length){ n++; for (const x of sgHole(h, hcp)) by[x.cat] += x.sg; }
+  return {n, by, total: by.off_tee + by.approach + by.around_green + by.putting};
+}
+function trackScore(h){ return (h.track || []).reduce((t, x) => t + 1 + (x.pen ? 1 : 0), 0); }
+
+// Expected-score aim: Monte Carlo over a shot pattern, like OGA's sgAtAim, in a local frame centred on the
+// middle of the green. +y runs along the line of play (long), +x is right. Hazards and the green come from OpenStreetMap when loaded.
+const NQ = [-1.534, -0.887, -0.489, -0.157, 0.157, 0.489, 0.887, 1.534]; // middles of 8 equal-probability bands of a normal
+function inPoly(x, y, P){
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++){
+    const [xi, yi] = P[i], [xj, yj] = P[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function landingExpected(x, y, A, hcp){
+  const d = Math.hypot(x, y);
+  for (const z of A.hazards){
+    if (z.type === "water" && inPoly(x, y, z.poly)) return 2 + OGA.expectedStrokesFromPin(d, hcp); // penalty stroke + play from about here
+  }
+  const onGreen = A.green ? inPoly(x, y, A.green) : d <= A.r;
+  if (onGreen) return OGA.getExpectedStrokes("putting", undefined, Math.max(2, d * 3), hcp);
+  let e = OGA.expectedStrokesFromPin(Math.max(d, 4.5), hcp);
+  for (const z of A.hazards) if (z.type === "sand" && inPoly(x, y, z.poly)){ e += 0.3; break; } // Caddy's estimate for a bunker lie
+  return e;
+}
+// A = {D: shot length, hcp, bias:{x,y} where the pattern's middle sits relative to the aim, sx, sy spread, green: poly|null, r, hazards:[]}
+function aimSearch(A){
+  const hcp = A.hcp, cloud = [];
+  for (const qx of NQ) for (const qy of NQ) cloud.push([A.bias.x + qx * A.sx, A.bias.y + qy * A.sy]);
+  const score = (ax, ay) => { let t = 0; for (const [cx, cy] of cloud) t += landingExpected(ax + cx, ay + cy, A, hcp); return 1 + t / cloud.length; };
+  const centre = score(-A.bias.x, -A.bias.y);
+  let best = {x: -A.bias.x, y: -A.bias.y, E: centre};
+  for (let ax = -36; ax <= 36; ax += 2) for (let ay = -12; ay <= 12; ay += 4){
+    const E = score(ax, ay);
+    if (E < best.E - 1e-9) best = {x: ax, y: ay, E};
+  }
+  const flag = score(0, 0);
+  return {x: best.x, y: best.y, E: best.E, centre, flag};
+}
+// Shot pattern for a club at distance D: spread scales with handicap; the middle sits where your fade, the wind and your logged misses put it.
+function pattern(s, h, w, D, club){
+  const k = 1 + s.hcp / 18;
+  const side = learnSide(s);
+  return {sx: Math.max(3, 0.045 * D * k), sy: Math.max(3, 0.05 * D * k),
+    bias: {x: 0.03 * D + (h.bias || 0) + 0.005 * D * w.right + side.l, y: 0}};
+}
+function holeExpected(s, h, p){
+  if (h.par === 3) return OGA.expectedFromBall(p.need, false, s.hcp);
+  return OGA.getExpectedStrokes("off_tee", p.need, undefined, s.hcp);
+}
+function whs(s){
+  const rated = s.rounds.filter(r => r.diff !== null && r.diff !== undefined).map(r => r.diff);
+  return {n: rated.length, index: OGA.calculateHandicapIndex(rated.slice().reverse())};
 }
 /*END*/
 
@@ -307,6 +440,7 @@ function load(){
   if (!COURSES[out.course]) out.course = "mielles";
   if (!Array.isArray(out.clubs) || !out.clubs.length) out.clubs = clone(DEFAULTS.clubs);
   if (!Array.isArray(out.log)) out.log = [];
+  if (!Array.isArray(out.rounds)) out.rounds = [];
   if (!saved.holes){
     // Carry over your Wheatlands edits and bag from the old version.
     try {
@@ -385,10 +519,10 @@ function renderTargets(){
   const t = targets(s), C = COURSES[s.course];
   $("tHead").textContent = `Targets for ${t.N}`;
   const tiles = C.loops === 2
-    ? [[t.gir, "greens in regulation"], [t.putts, "putts or fewer"], [`${t.ud}/${t.miss}`, "up and downs"], [t.score, `score (${sg(t.score - t.par)})`]]
-    : [[`${t.fir}/${t.nf}`, "fairways"], [t.gir, "greens in regulation"], [t.putts, "putts or fewer"], [t.score, `score (${sg(t.score - t.par)})`]];
+    ? [[t.gir, "greens in regulation"], [t.putts, "putts or fewer"], [`${t.ud}/${t.miss}`, "up and downs"], [t.exp, `expected score (${sg(t.exp - t.par)})`]]
+    : [[`${t.fir}/${t.nf}`, "fairways"], [t.gir, "greens in regulation"], [t.putts, "putts or fewer"], [t.exp, `expected score (${sg(t.exp - t.par)})`]];
   $("targets").innerHTML = tiles.map(([b, l]) => `<div class="tile"><b>${b}</b><span>${l}</span></div>`).join("");
-  $("tNote").textContent = "Rule-of-thumb marks for a 6 handicap at these distances in this wind, not your own stats yet."
+  $("tNote").textContent = `Expected score is OGA's strokes-gained baseline for a ${s.hcp} handicap over each hole's plays-like length. Fairways, greens and putts are Caddy's rule-of-thumb marks.`
     + (t.toHcp ? ` Playing to your handicap off these tees is about ${t.toHcp}.` : "");
   const played = H().filter(h => h.score > 0);
   if (!played.length){ $("card").textContent = "Put your score in on each hole and your running total shows here."; return; }
@@ -410,7 +544,10 @@ function shotRow(sh, i, par){
 function renderHoles(){
   const C = COURSES[s.course];
   $("holes").innerHTML = H().map((h, i) => {
-    const p = plan(s, h), first = p.shots[0], c = first.c;
+    const p = plan(s, h);
+    const A = bestAim(h, p, i);
+    if (A) p.shots[p.shots.length - 1].aim = Math.round(-A.x);
+    const first = p.shots[0], c = first.c;
     const call = h.shot ? esc(h.shot) : esc(c.name);
     const label = C.loops === 2 ? `${h.n} &amp; ${h.n + 9}` : `${h.n}`;
     const P = pick[i] || {};
@@ -426,9 +563,21 @@ function renderHoles(){
       ${h.par === 3 ? `<div class="aim">${aimText(first.aim).replace(/^a/, "A")}${Math.abs(first.aim) >= 2 ? " of centre" : ""}</div>` : ""}
       ${h.par === 3 ? `<div class="sub">Typical strike ${Math.round(c.typical)}, flushed ${Math.round(c.flush)}.${learnTag(c)}</div>` : `<div class="shots">${p.shots.map((sh, k) => shotRow(sh, k, h.par)).join("")}</div>${p.shots.map(sh => learnTag(sh.c)).filter(Boolean).map(t => `<div class="sub">${t}</div>`).join("")}`}
       <div class="sub">${windText(p.w)}</div>
+      ${A ? `<div class="best">Best aim for the shot in: <b>${aimSpot(A)}</b>. Expected <b>${A.E.toFixed(2)}</b> strokes from there, ${A.flag - A.E >= 0.01 ? `${(A.flag - A.E).toFixed(2)} better than firing at the middle` : "same as aiming at the middle"}.${A.trouble ? ` Map shows ${esc(A.trouble)}.` : ""}</div>` : ""}
       ${fl > 15 && !h.shot ? '<div class="sub warn">A flushed one goes long. Long is the miss to avoid.</div>' : ""}
       ${h.note ? `<div class="note">${esc(h.note)}</div>` : ""}
-      <div class="score"><label class="lab" for="score-${i}">Your score</label><input type="number" id="score-${i}" data-i="${i}" data-f="score" value="${h.score || ""}" min="1" max="15" inputmode="numeric"></div>
+      <div class="score"><label class="lab" for="score-${i}">Your score${h.track && h.track.length ? " (from tracked shots)" : ""}</label><input type="number" id="score-${i}" data-i="${i}" data-f="score" value="${h.score || ""}" min="1" max="15" inputmode="numeric"></div>
+      <div class="row"><button type="button" class="btn" data-map="${i}">Map and GPS</button></div>
+      <details data-key="t${i}" ${open.has("t" + i) ? "open" : ""}><summary>Track shots${h.track && h.track.length ? ` (${h.track.length})` : ""}</summary>
+        <div class="fine">Add where each shot was played from, in order. The ball is holed after the last one.</div>
+        ${trackList(h, i)}
+        <div class="edit">
+          <div class="wide"><span class="lab">Lie</span><div class="chips">${LIES.map(([k, t]) => `<button type="button" data-tl="${k}" data-i="${i}" aria-pressed="${(pick["t" + i] || defLie(h)) === k}">${t}</button>`).join("")}</div></div>
+          <div><label class="lab" for="td-${i}">${(pick["t" + i] || defLie(h)) === "green" ? "Putt length, feet" : "Yards to the hole"}</label><input type="number" id="td-${i}" inputmode="numeric" min="1"></div>
+          <div><label class="lab" for="tp-${i}">Penalty stroke</label><select id="tp-${i}"><option value="0">No</option><option value="1">Yes, +1</option></select></div>
+          <div class="wide"><button type="button" class="btn go" data-tadd="${i}">Add shot</button></div>
+        </div>
+      </details>
       <details data-key="w${i}" ${open.has("w" + i) ? "open" : ""}><summary>Set the wind on this hole</summary>
         <div class="fine">Stand on the tee facing the flag. How does the wind feel?</div>
         <div class="chips" style="margin-top:6px">
@@ -468,10 +617,57 @@ function renderHoles(){
     </article>`;
   }).join("");
 }
+
+function aimSpot(A){
+  const x = Math.round(A.x), y = Math.round(A.y), bits = [];
+  if (Math.abs(x) >= 2) bits.push(`${Math.abs(x)} yds ${x < 0 ? "left" : "right"}`);
+  if (Math.abs(y) >= 4) bits.push(`${Math.abs(y)} yds ${y < 0 ? "short" : "long"}`);
+  return bits.length ? bits.join(", ") + " of the middle of the green" : "the middle of the green";
+}
+function defLie(h){
+  const T = h.track || [];
+  if (!T.length) return "tee";
+  const last = T[T.length - 1];
+  return last.lie === "green" ? "green" : (last.yds || 0) <= 30 ? "green" : "fairway";
+}
+function trackList(h, i){
+  const T = h.track || []; if (!T.length) return "";
+  const sg = sgHole(h, s.hcp);
+  return `<div class="track">${T.map((x, k) => `<div><span>${k + 1}</span><span>${esc(LIES.find(l => l[0] === x.lie)[1])}, ${x.lie === "green" ? `${x.ft} ft` : `${x.yds} yds`}${x.pen ? ", +1 penalty" : ""}</span><span class="${sg[k].sg >= 0 ? "sgp" : "sgn"}">${sg[k].sg >= 0 ? "+" : "−"}${Math.abs(sg[k].sg).toFixed(2)}</span><button type="button" data-tdel="${k}" data-i="${i}" aria-label="Remove shot ${k + 1}">✕</button></div>`).join("")}</div>`;
+}
+function addTrack(i, entry){
+  const h = H()[i]; h.track = h.track || []; h.track.push(entry); h.score = trackScore(h);
+}
+function renderRound(){
+  const r = sgRound(H(), s.hcp), names = [["off_tee","Off the tee"],["approach","Approach"],["around_green","Around green"],["putting","Putting"]];
+  if (!r.n){ $("sgbox").innerHTML = '<div class="fine">No shots tracked yet this round.</div>'; }
+  else {
+    const mx = Math.max(0.5, ...names.map(([k]) => Math.abs(r.by[k])));
+    $("sgbox").innerHTML = `<div class="sub" style="margin-bottom:6px">Strokes gained over ${r.n} tracked hole${r.n > 1 ? "s" : ""}: <b class="${r.total >= 0 ? "sgp" : "sgn"}">${r.total >= 0 ? "+" : "−"}${Math.abs(r.total).toFixed(2)}</b></div><div class="sgbars">` +
+      names.map(([k, t]) => { const v = r.by[k], w = Math.round(Math.abs(v) / mx * 100); return `<span>${t}</span><span><i style="width:${w}%;background:${v >= 0 ? "var(--green)" : "var(--flag)"}"></i></span><span class="${v >= 0 ? "sgp" : "sgn"}" style="text-align:right">${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}</span>`; }).join("") + "</div>";
+  }
+  const W = whs(s);
+  $("hcpbox").innerHTML = W.index !== null ? `WHS index from your ${W.n} rated Caddy rounds: <b>${W.index.toFixed(1)}</b> (OGA's WHS maths). <button type="button" class="btn" id="useIdx" style="margin-left:6px">Use it</button>`
+    : `A WHS index appears here after 3 finished rounds on a rated course (you have ${W.n}).`;
+  $("rounds").innerHTML = s.rounds.slice().reverse().slice(0, 10).map(x => `<div><b>${esc(x.date)}</b> · ${esc(x.name)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}</div>`).join("");
+}
+function finishRound(){
+  const C = COURSES[s.course], hs = H();
+  const missing = hs.filter(h => !(h.score > 0)).map(h => h.n);
+  if (missing.length){ $("finishNote").textContent = `Put a score on every hole first. Missing: ${missing.join(", ")}.`; return; }
+  const total = hs.reduce((t, h) => t + h.score, 0), par = hs.reduce((t, h) => t + h.par, 0);
+  const R = C.rating && C.rating[s.teeBox];
+  let adj = null, diff = null;
+  if (R){ adj = OGA.adjustedScore(hs.map(h => ({score: h.score, par: h.par, strokeIndex: h.si})), s.hcp, {courseRating: R[0], slopeRating: R[1]}); diff = OGA.calculateDifferential(adj, R[0], R[1]); }
+  const g = sgRound(hs, s.hcp);
+  s.rounds.push({date: new Date().toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}), course: s.course, name: C.name + (R ? ` (${s.teeBox})` : C.loops === 2 ? " (one loop)" : ""), tee: s.teeBox, total, par, adj, diff, sg: g.n ? {total: g.total, by: g.by, n: g.n} : null, scores: hs.map(h => h.score)});
+  for (const h of hs){ h.score = null; h.track = []; }
+  $("finishNote").textContent = `Saved: ${total}${diff !== null ? `, differential ${diff.toFixed(1)}` : ""}. Scores and tracked shots are cleared for the next round; what Caddy learned about your clubs stays.`;
+}
 function renderBag(){
   $("bag").innerHTML = s.clubs.map(([n, y], i) => `<div><span>${esc(n)}</span><input type="number" id="club-${i}" data-c="${i}" value="${y}" step="1" inputmode="numeric" aria-label="${esc(n)} yards"></div>`).join("");
 }
-function render(){ renderTop(); renderTargets(); renderLearn(); renderHoles(); }
+function render(){ renderTop(); renderTargets(); renderLearn(); renderRound(); renderHoles(); renderMapStatus(); if (mapOn) drawMap(); }
 
 function applyForecast(){
   const f = FORECAST.by[s.teeHour];
@@ -493,7 +689,7 @@ function compass(i){
     if (got.length >= 8){
       const x = got.reduce((t, a) => t + Math.cos(a), 0), y = got.reduce((t, a) => t + Math.sin(a), 0);
       const deg = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
-      finish(); H()[i].dir = deg; save(); render();
+      finish(); H()[i].dir = deg; H()[i].dirSrc = "user"; save(); render();
     }
   };
   if (out) out.textContent = "Reading the compass…";
@@ -509,7 +705,7 @@ document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.k){ const k = t.dataset.k; s[k] = Math.max(k === "wind" ? 0 : -5, Math.min(k === "wind" ? 45 : 35, s[k] + (+t.dataset.d))); liveNote = "Set by hand."; }
   else if (t.dataset.course){ s.course = t.dataset.course; open.clear(); save(); render(); liveForecast(); return; }
-  else if (t.dataset.rel !== undefined){ const h = H()[+t.dataset.i]; h.dir = ((s.windFrom - +t.dataset.rel) % 360 + 360) % 360; }
+  else if (t.dataset.rel !== undefined){ const h = H()[+t.dataset.i]; h.dir = ((s.windFrom - +t.dataset.rel) % 360 + 360) % 360; h.dirSrc = "user"; }
   else if (t.dataset.compass !== undefined){ compass(+t.dataset.compass); return; }
   else if (t.dataset.ld !== undefined){ const i = +t.dataset.i; pick[i] = Object.assign(pick[i] || {}, {d: +t.dataset.ld}); }
   else if (t.dataset.ll !== undefined){ const i = +t.dataset.i; pick[i] = Object.assign(pick[i] || {}, {l: +t.dataset.ll}); }
@@ -528,6 +724,27 @@ document.addEventListener("click", e => {
     try { const o = JSON.parse($("backup").value); if (!o || !o.holes || !o.clubs) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); s = load(); renderBag(); $("backupNote").textContent = "Restored."; }
     catch(x){ $("backupNote").textContent = "That isn't a Caddy backup. Paste the whole text."; return; }
   }
+  else if (t.dataset.map !== undefined){ openMap(+t.dataset.map); return; }
+  else if (t.id === "openMap"){ openMap(0); return; }
+  else if (t.id === "loadMap"){ loadMapData(); return; }
+  else if (t.id === "mClose"){ closeMap(); return; }
+  else if (t.id === "mPrev" || t.id === "mNext"){ const n = H().length; mapHole = (mapHole + (t.id === "mNext" ? 1 : n - 1)) % n; tgt = null; fitHole(); drawMap(); return; }
+  else if (t.dataset.ml){
+    const g = holeGeo(); if (!g || !me) return;
+    const lie = t.dataset.ml, dd = yd(me, g.gc);
+    addTrack(mapHole, lie === "green" ? {lie, ft: Math.max(1, Math.round(dd * 3))} : {lie, yds: Math.max(1, Math.round(dd))});
+    save(); render(); $("mNote").textContent = `Shot ${H()[mapHole].track.length} saved: ${lie}, ${lie === "green" ? Math.round(dd * 3) + " ft" : Math.round(dd) + " yds"}. Edit the putt length on the hole card if GPS is off.`; return;
+  }
+  else if (t.dataset.tl){ pick["t" + t.dataset.i] = t.dataset.tl; }
+  else if (t.dataset.tadd !== undefined){
+    const i = +t.dataset.tadd, h = H()[i], lie = pick["t" + i] || defLie(h), v = parseFloat($("td-" + i).value);
+    if (!(v > 0)){ $("td-" + i).focus(); return; }
+    addTrack(i, lie === "green" ? {lie, ft: Math.round(v), pen: +$("tp-" + i).value || 0} : {lie, yds: Math.round(v), pen: +$("tp-" + i).value || 0});
+    delete pick["t" + i];
+  }
+  else if (t.dataset.tdel !== undefined){ const h = H()[+t.dataset.i]; h.track.splice(+t.dataset.tdel, 1); h.score = h.track.length ? trackScore(h) : h.score; }
+  else if (t.id === "finish"){ finishRound(); }
+  else if (t.id === "useIdx"){ const W = whs(s); if (W.index !== null) s.hcp = W.index; }
   else if (t.id === "undo"){ s.log.pop(); }
   else if (t.id === "clearlog"){ s.log = []; }
   else if (t.id === "reset"){ try { localStorage.removeItem(KEY); } catch(x){} s = load(); open.clear(); renderBag(); }
@@ -548,12 +765,12 @@ document.addEventListener("change", e => {
   else if (t.dataset.pick !== undefined){ const i = +t.dataset.pick; pick[i] = Object.assign(pick[i] || {}, {c: t.value}); return; }
   else if (t.dataset.c !== undefined){ const v = +t.value; if (v > 0) s.clubs[+t.dataset.c][1] = v; s.clubs.sort((a, b) => a[1] - b[1]); renderBag(); }
   else if (t.dataset.f){ const h = H()[+t.dataset.i], f = t.dataset.f;
-    if (f === "dir") h.dir = t.value === "" ? null : +t.value;
+    if (f === "dir"){ h.dir = t.value === "" ? null : +t.value; h.dirSrc = "user"; }
     else if (f === "note" || f === "shot") h[f] = t.value.trim();
     else if (f === "y"){ if (+t.value > 0){ if (s.teeBox === "yellow" && h.yy) h.yy = +t.value; else h.y = +t.value; } }
     else if (f === "par") h.par = +t.value;
     else if (f === "score"){ const v = parseInt(t.value, 10); h.score = v > 0 ? v : null; }
-    else h.elev = +t.value || 0; }
+    else { h.elev = +t.value || 0; h.elevUser = true; } }
   else return;
   save(); render();
 });
@@ -576,7 +793,206 @@ async function liveForecast(){
     save(); render();
   } catch(e){}
 }
-function start(){ render(); renderBag(); liveForecast(); }
+
+// ---------- Course map data from OpenStreetMap (same sources as Ace: Overpass for course features, Esri satellite tiles) ----------
+const OSMKEY = c => "caddy-osm-" + c;
+const OSMNAME = {mielles: "Mielles", wheatlands: "Wheatlands"};
+let osm = {};
+function loadOsmCache(c){ try { const o = JSON.parse(localStorage.getItem(OSMKEY(c)) || "null"); if (o) osm[c] = o; } catch(e){} }
+function yd(a, b){ return OGA.haversineYards(a[0], a[1], b[0], b[1]); }
+function brg(a, b){ return OGA.bearingDegrees(a[0], a[1], b[0], b[1]); }
+function centroid(P){ let x = 0, y = 0; for (const p of P){ x += p[0]; y += p[1]; } return [x / P.length, y / P.length]; }
+function parseOsm(j){
+  const holes = {}, greens = [], hazards = [], fairways = [], tees = [];
+  for (const e of j.elements || []){
+    const t = e.tags || {};
+    let polys = [];
+    if (e.type === "way" && e.geometry) polys = [e.geometry.map(p => [p.lat, p.lon])];
+    else if (e.type === "relation" && e.members) polys = e.members.filter(m => m.role !== "inner" && m.geometry).map(m => m.geometry.map(p => [p.lat, p.lon]));
+    const g = t.golf;
+    if (g === "hole" && e.type === "way"){ const n = parseInt(t.ref, 10); if (n && polys[0] && polys[0].length > 1) holes[n] = {line: polys[0]}; }
+    else if (g === "green") greens.push(...polys);
+    else if (g === "bunker") polys.forEach(ll => hazards.push({type: "sand", ll}));
+    else if (g === "water_hazard" || g === "lateral_water_hazard" || t.natural === "water") polys.forEach(ll => hazards.push({type: "water", ll}));
+    else if (g === "fairway") fairways.push(...polys);
+    else if (g === "tee") tees.push(...polys);
+  }
+  // match each hole to the green nearest the end of its line
+  for (const n in holes){
+    const end = holes[n].line[holes[n].line.length - 1];
+    let best = null, bd = 1e9;
+    for (const G of greens){ const d = yd(end, centroid(G)); if (d < bd){ bd = d; best = G; } }
+    holes[n].green = bd < 80 ? best : null;
+    holes[n].gc = holes[n].green ? centroid(holes[n].green) : end;
+  }
+  return {holes, greens, hazards, fairways, tees, at: Date.now()};
+}
+async function overpass(q){
+  const r = await fetch("https://overpass-api.de/api/interpreter", {method: "POST", body: "data=" + encodeURIComponent(q)});
+  if (!r.ok) throw new Error("Overpass " + r.status);
+  return r.json();
+}
+async function fetchOsm(c){
+  const C = COURSES[c];
+  let j = await overpass(`[out:json][timeout:25];way["leisure"="golf_course"]["name"~"${OSMNAME[c]}",i](49.15,-2.27,49.28,-2.0)->.c;.c map_to_area->.a;(way["golf"](area.a);relation["golf"](area.a);way["natural"="water"](area.a););out geom;`);
+  let d = parseOsm(j);
+  if (!Object.keys(d.holes).length){
+    j = await overpass(`[out:json][timeout:25];(way["golf"](around:1300,${C.lat},${C.lon});relation["golf"](around:1300,${C.lat},${C.lon}););out geom;`);
+    d = parseOsm(j); d.nearby = true;
+  }
+  return d;
+}
+async function fetchElev(c, d){
+  const ns = Object.keys(d.holes); if (!ns.length) return;
+  const pts = []; for (const n of ns){ pts.push(d.holes[n].line[0], d.holes[n].gc); }
+  const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p[0].toFixed(5)).join(",")}&longitude=${pts.map(p => p[1].toFixed(5)).join(",")}`);
+  if (!r.ok) return;
+  const e = (await r.json()).elevation;
+  ns.forEach((n, k) => { d.holes[n].rise = Math.round((e[2 * k + 1] - e[2 * k]) * 1.094); });
+}
+// Use map data: hole direction for the wind and uphill/downhill yards, unless you've set them yourself.
+function applyOsm(c){
+  const d = osm[c]; if (!d) return 0;
+  let n = 0;
+  for (const h of s.holes[c]){
+    const g = d.holes[h.n]; if (!g) continue;
+    n++;
+    if (h.dir === null || h.dirSrc === "map"){ h.dir = Math.round(brg(g.line[0], g.gc)); h.dirSrc = "map"; }
+    if (!h.elevUser && typeof g.rise === "number" && Number.isFinite(g.rise)) h.elev = g.rise;
+  }
+  return n;
+}
+// The local frame for the shot into the green: origin at the middle of the green, +y long, +x right.
+function frameFor(c, h, D){
+  const d = osm[c]; const g = d && d.holes[h.n]; if (!g) return null;
+  let from = g.line[0];
+  if (h.par > 3){
+    // walk back from the green along the hole line by the length of the approach
+    const L = g.line.concat([g.gc]); let left = D;
+    from = L[L.length - 1];
+    for (let k = L.length - 1; k > 0; k--){
+      const seg = yd(L[k - 1], L[k]);
+      if (seg >= left){ const t = left / seg; from = [L[k][0] + (L[k - 1][0] - L[k][0]) * t, L[k][1] + (L[k - 1][1] - L[k][1]) * t]; left = 0; break; }
+      left -= seg; from = L[k - 1];
+    }
+  }
+  const b = brg(from, g.gc);
+  const toXY = ll => { const r = yd(g.gc, ll), a = (brg(g.gc, ll) - b) * Math.PI / 180; return [r * Math.sin(a), r * Math.cos(a)]; };
+  const near = d.hazards.filter(z => z.ll.some(p => yd(p, g.gc) < 70)).map(z => ({type: z.type, poly: z.ll.map(toXY)}));
+  return {green: g.green ? g.green.map(toXY) : null, hazards: near, from, bearing: b};
+}
+function troubleText(F){
+  if (!F || !F.hazards.length) return "";
+  const out = new Set();
+  for (const z of F.hazards){
+    const [x, y] = centroid(z.poly);
+    const side = Math.abs(x) > Math.abs(y) * 0.8 ? (x > 0 ? "right" : "left") : (y > 0 ? "long" : "short");
+    const cross = Math.abs(x) > 8 && Math.abs(y) > 8 ? `${y > 0 ? "long" : "short"}-${x > 0 ? "right" : "left"}` : side;
+    out.add(`${z.type === "water" ? "water" : "bunker"} ${cross}`);
+  }
+  return [...out].join(", ");
+}
+function bestAim(h, p, i){
+  const fin = p.shots[p.shots.length - 1], D = fin.to;
+  if (D < 40) return null;
+  const F = frameFor(s.course, h, D), P = pattern(s, h, p.w, D);
+  const r = aimSearch({hcp: s.hcp, bias: P.bias, sx: P.sx, sy: P.sy, green: F ? F.green : null, r: 14, hazards: F ? F.hazards : []});
+  return Object.assign(r, {F, D, trouble: troubleText(F)});
+}
+
+// ---------- Map screen ----------
+let map = null, mapOn = false, mapHole = 0, layer = null, me = null, meMk = null, meAcc = null, watch = null, tgt = null, tgtMk = null;
+function renderMapStatus(){
+  const d = osm[s.course], C = COURSES[s.course];
+  if (!d){ $("mapStatus").textContent = `No map data for ${C.name} on this phone yet. Tap Load (needs signal; it's saved after).`; return; }
+  const n = Object.keys(d.holes).length;
+  $("mapStatus").textContent = n ? `${C.name}: ${n} of ${H().length} holes mapped${d.nearby ? " (found by searching nearby: check they're the right course)" : ""}, ${d.greens.length} greens, ${d.hazards.filter(z => z.type === "sand").length} bunkers, ${d.hazards.filter(z => z.type === "water").length} water areas. Hole directions and slopes are set from it.`
+    : `OpenStreetMap has no hole lines for ${C.name} yet, so Caddy can't place the holes. The map still shows satellite imagery and live GPS distances to anywhere you tap.`;
+}
+async function loadMapData(){
+  const c = s.course;
+  $("mapStatus").textContent = "Loading course data from OpenStreetMap…";
+  try {
+    const d = await fetchOsm(c);
+    try { await fetchElev(c, d); } catch(e){}
+    osm[c] = d;
+    try { localStorage.setItem(OSMKEY(c), JSON.stringify(d)); } catch(e){}
+    applyOsm(c); save(); render();
+  } catch(e){ $("mapStatus").textContent = "Couldn't reach OpenStreetMap just now. Try again with better signal."; }
+}
+function holeGeo(){ const d = osm[s.course]; return d && d.holes[H()[mapHole].n]; }
+function initMap(){
+  if (map || !window.L) return;
+  map = L.map("map", {zoomControl: false, attributionControl: true});
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxNativeZoom: 19, maxZoom: 21, attribution: "Imagery Esri | Course data © OpenStreetMap contributors"}).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  map.on("click", e => { tgt = [e.latlng.lat, e.latlng.lng]; drawMap(); });
+}
+function openMap(i){
+  mapHole = i; mapOn = true; tgt = null;
+  $("mapWrap").classList.add("on");
+  if (!window.L){ $("mNote").textContent = "The map library didn't load. Check your signal and reopen."; return; }
+  initMap(); setTimeout(() => { map.invalidateSize(); fitHole(); drawMap(); }, 30);
+  if (!watch && navigator.geolocation){
+    try { watch = navigator.geolocation.watchPosition(p => { me = [p.coords.latitude, p.coords.longitude, p.coords.accuracy]; if (mapOn) drawMap(); }, () => { me = null; if (mapOn) drawMap(); }, {enableHighAccuracy: true, maximumAge: 2000, timeout: 20000}); } catch(e){}
+  }
+}
+function closeMap(){
+  mapOn = false; $("mapWrap").classList.remove("on");
+  if (watch !== null && navigator.geolocation){ navigator.geolocation.clearWatch(watch); watch = null; }
+}
+function fitHole(){
+  const g = holeGeo(), C = COURSES[s.course];
+  if (g) map.fitBounds(L.latLngBounds(g.line.concat(g.green || [g.gc])), {padding: [30, 30]});
+  else map.setView([C.lat, C.lon], 16);
+}
+function fmb(from, g){
+  if (!g.green) { const m = Math.round(yd(from, g.gc)); return [null, m, null]; }
+  const b = brg(from, g.gc); let lo = 1e9, hi = -1e9;
+  for (const p of g.green){ const r = yd(from, p), a = (brg(from, p) - b) * Math.PI / 180, along = r * Math.cos(a); lo = Math.min(lo, along); hi = Math.max(hi, along); }
+  return [Math.round(lo), Math.round(yd(from, g.gc)), Math.round(hi)];
+}
+function clubFor(dist, h){
+  const w = windParts(s, h);
+  const need = dist * (1 + (w.head > 0 ? 0.01 : 0.005) * w.head);
+  const c = nearest(bag(s).filter(x => x.name !== "Dr" || dist > 230), need);
+  return {need: Math.round(need), c};
+}
+function drawMap(){
+  if (!map) return;
+  const h = H()[mapHole], g = holeGeo(), d = osm[s.course];
+  $("mTitle").textContent = `Hole ${h.n} · Par ${h.par} · ${yards(s, h)}`;
+  layer.clearLayers();
+  if (d){
+    for (const G of d.greens) L.polygon(G, {color: "#9be7a8", weight: 1, fillOpacity: 0.15}).addTo(layer);
+    for (const z of d.hazards) L.polygon(z.ll, {color: z.type === "water" ? "#4aa8ff" : "#f3dc9b", weight: 1, fillOpacity: 0.25}).addTo(layer);
+  }
+  if (g){
+    L.polyline(g.line.concat([g.gc]), {color: "#fff", weight: 2, dashArray: "6 6"}).addTo(layer);
+    if (g.green) L.polygon(g.green, {color: "#3cff6e", weight: 3, fillOpacity: 0.2}).addTo(layer);
+  }
+  const C = COURSES[s.course];
+  const near = me && (g ? yd(me, g.gc) < 900 : yd(me, [C.lat, C.lon]) < 2500);
+  if (me){
+    L.circle([me[0], me[1]], {radius: me[2], color: "#4aa8ff", weight: 1, fillOpacity: 0.1}).addTo(layer);
+    L.circleMarker([me[0], me[1]], {radius: 7, color: "#fff", weight: 2, fillColor: "#1a73e8", fillOpacity: 1}).addTo(layer);
+  }
+  const from = near ? me : g ? g.line[0] : null;
+  if (g && from){ const [f, m, b] = fmb(from, g); $("mF").textContent = f ?? "–"; $("mM").textContent = m; $("mB").textContent = b ?? "–"; }
+  else { $("mF").textContent = $("mM").textContent = $("mB").textContent = "–"; }
+  let note = !g ? (d ? "This hole isn't mapped in OpenStreetMap. Tap the map for distances." : "Load the course map data for green distances. Tap the map for distances.")
+    : near ? `From you (GPS ±${Math.round(me[2])} yds).` : me ? "You're not on this hole yet: distances are from the tee." : "Distances from the tee. Allow location for live GPS.";
+  if (g && from){ const k = clubFor(yd(from, g.gc), h); note += ` Middle plays like ${k.need}: ${k.c.name}.`; }
+  if (tgt){
+    L.circleMarker(tgt, {radius: 8, color: "#ff8068", weight: 3, fillOpacity: 0}).addTo(layer);
+    const src = from || (me ? me : null);
+    if (src){ L.polyline([src, tgt], {color: "#ff8068", weight: 2}).addTo(layer); const dd = Math.round(yd(src, tgt)), k = clubFor(dd, h); note += ` Target ${dd} yds (plays ${k.need}: ${k.c.name})`; }
+    if (g){ L.polyline([tgt, g.gc], {color: "#ff8068", weight: 1, dashArray: "4 4"}).addTo(layer); note += `, then ${Math.round(yd(tgt, g.gc))} to the middle.`; } else note += ".";
+  }
+  $("mNote").textContent = note;
+  $("mLies").innerHTML = (near && g) ? '<span class="lab" style="align-self:center">Ball here, lie:</span>' + LIES.map(([k, t]) => `<button type="button" data-ml="${k}">${t}</button>`).join("") : "";
+}
+function start(){ for (const c of Object.keys(COURSES)) loadOsmCache(c); render(); renderBag(); liveForecast(); }
 window.claude?.hot?.snapshot?.(() => ({}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start();
 </script>

@@ -1,9 +1,16 @@
 # Caddy
 
-A phone golf caddy: plays-like yardages from weather and slope, a club and aim point for every shot, wind on each hole, and a learn-as-you-play log that adjusts your club distances and aim during the round.
+A phone golf caddy for Jersey courses (Les Mielles, Wheatlands).
 
-Courses: Les Mielles (white and yellow tees) and Wheatlands, Jersey.
+- Plays-like yardages from live weather (Open-Meteo), slope and ground, with a club and aim for every shot
+- Course map: satellite imagery, greens, bunkers and water from OpenStreetMap, live GPS front/middle/back
+- Expected-score aim: a Monte Carlo over your shot pattern that steers you away from water and sand
+- Learn-as-you-play: logged shots adjust club distances and aim
+- Shot tracking with strokes gained, finished rounds, and a WHS handicap index
 
-Live app: https://smelliott121.github.io/caddy/
+Live app: https://smelliott121.github.io/caddy/ (the previous version is at `classic.html`).
 
-Weather from [Open-Meteo](https://open-meteo.com).
+## Credits
+- Strokes-gained baselines, expected strokes, WHS handicap and geo helpers: [OGA, Open Golf App](https://github.com/cner-smith/opengolfapp), MIT licence, bundled unchanged in `oga-core.js` (see `LICENSE-OGA.txt`).
+- Map approach (Overpass + Esri imagery) follows [Ace](https://github.com/bdlucas1/ace); no Ace code is included.
+- Course data © OpenStreetMap contributors (ODbL). Imagery © Esri. Weather and elevation from Open-Meteo. Map rendering by Leaflet.
