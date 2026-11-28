@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caddy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* A yardage book on a phone. One column of hole strips, the club call set huge like a caddy's pencil note. */
+  --paper:#f2f5ee; --card:#ffffff; --ink:#10231a; --soft:#4d6156; --rule:#cbd4c6;
+  --green:#1d5f3f; --flag:#b82f1c; --sand:#7a5f14; --chip:#e4ebe0;
+  --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
+  --body:"Atkinson Hyperlegible",Verdana,system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0d1712; --card:#14211a; --ink:#e7eee5; --soft:#9fb3a6; --rule:#2b3c32; --chip:#1d2e24;
+    --green:#74c798; --flag:#ff8068; --sand:#d6bb6c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0d1712; --card:#14211a; --ink:#e7eee5; --soft:#9fb3a6; --rule:#2b3c32; --chip:#1d2e24;
+  --green:#74c798; --flag:#ff8068; --sand:#d6bb6c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:22px}
+h1,h2{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:.01em}
+h1{font-size:60px;line-height:.9;font-weight:800;text-transform:uppercase}
+h2{font-size:26px;font-weight:800;text-transform:uppercase;border-bottom:3px solid var(--ink);padding-bottom:4px}
+.meta{color:var(--soft);font-size:15px;margin-top:8px}
+.thesis{display:flex;align-items:baseline;gap:12px;border-top:3px solid var(--ink);border-bottom:1px solid var(--rule);padding:10px 0}
+.thesis b{font-family:var(--display);font-size:58px;line-height:1;font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
+.thesis span{font-size:15px;color:var(--soft)}
+section{display:flex;flex-direction:column;gap:12px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ctl{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ctl label,.lab{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:40px;height:40px;border-radius:6px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);font-size:22px;font-family:var(--body);cursor:pointer}
+.step output{flex:1;text-align:center;font-family:var(--display);font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px;width:100%;min-height:40px}
+textarea{min-height:64px;resize:vertical}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.status{font-size:14px;color:var(--soft)}
+.targets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{border-left:3px solid var(--green);padding:2px 0 2px 8px;min-width:0}
+.tile b{display:block;font-family:var(--display);font-size:34px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.tile span{font-size:12px;color:var(--soft);line-height:1.2;display:block;margin-top:3px}
+.holes{display:flex;flex-direction:column;gap:10px}
+.hole{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.top{display:grid;grid-template-columns:64px 1fr 56px;gap:10px;align-items:center}
+.num{font-family:var(--display);font-weight:600;font-size:22px;line-height:1;color:var(--soft)}
+.num small{display:block;font-family:var(--body);font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
+.call{font-family:var(--display);font-weight:800;font-size:50px;line-height:.9;text-transform:uppercase}
+.call em{font-style:normal;font-size:20px;font-weight:600;color:var(--sand);margin-left:6px}
+.plays{font-size:13px;color:var(--soft);margin-top:4px;font-variant-numeric:tabular-nums}
+.aim{font-weight:700}
+.sub{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+.warn{color:var(--flag);font-weight:700}
+.learnt{font-size:14px;color:var(--green);font-weight:700}
+.note{font-size:14px;border-left:3px solid var(--sand);padding-left:8px}
+.shots{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--rule);padding-top:8px}
+.shots div{display:grid;grid-template-columns:52px 1fr;gap:8px;font-size:15px;font-variant-numeric:tabular-nums}
+.shots b{font-family:var(--display);font-size:20px;font-weight:800;text-transform:uppercase}
+details summary{cursor:pointer;font-size:13px;color:var(--green);font-weight:700;padding:6px 0}
+.edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:4px}
+.edit .wide{grid-column:1/-1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:6px 10px;border-radius:20px;border:1px solid var(--rule);background:var(--chip);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--green);color:var(--paper);border-color:var(--green);font-weight:700}
+.btn{min-height:40px;padding:8px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.btn.go{background:var(--green);color:var(--paper);border-color:var(--green);font-weight:700}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.score{display:grid;grid-template-columns:1fr 96px;gap:8px;align-items:center}
+.bag{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bag div{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:6px}
+.bag span{font-family:var(--display);font-weight:800;font-size:22px}
+.learnlist{display:flex;flex-direction:column;gap:4px;font-size:15px;font-variant-numeric:tabular-nums}
+.fine{font-size:13px;color:var(--soft)}
+svg.dial{width:56px;height:56px;display:block}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{min-height:44px;border-radius:6px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+@media (max-width:360px){h1{font-size:50px}.call{font-size:42px}.targets{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="lab" style="margin-bottom:6px">Caddy</div>
+    <div class="seg" id="courses" role="group" aria-label="Course"></div>
+    <h1 id="cname" style="margin-top:14px"></h1>
+    <div class="meta" id="cmeta"></div>
+  </header>
+
+  <div class="thesis"><b id="pct">+0%</b><span id="pctText"></span></div>
+
+  <section aria-label="Conditions">
+    <h2>Conditions</h2>
+    <div class="controls">
+      <div class="ctl"><span class="lab">Temperature °C</span>
+        <div class="step"><button type="button" data-k="temp" data-d="-1" aria-label="Cooler">−</button><output id="o-temp"></output><button type="button" data-k="temp" data-d="1" aria-label="Warmer">+</button></div></div>
+      <div class="ctl"><span class="lab">Wind mph</span>
+        <div class="step"><button type="button" data-k="wind" data-d="-1" aria-label="Less wind">−</button><output id="o-wind"></output><button type="button" data-k="wind" data-d="1" aria-label="More wind">+</button></div></div>
+      <div class="ctl"><label for="windFrom">Wind from</label>
+        <select id="windFrom"></select></div>
+      <div class="ctl"><label for="tee">Tee time</label>
+        <select id="tee"></select></div>
+      <div class="ctl"><label for="strike">Club for</label>
+        <select id="strike"><option value="1">My good strike</option><option value="0.95">My typical strike</option><option value="0.9">My average strike</option></select></div>
+      <div class="ctl"><label for="soft">Ground</label>
+        <select id="soft"><option value="1">Soft, little run</option><option value="0">Firm, normal run</option></select></div>
+      <div class="ctl" id="teeBoxCtl"><label for="teeBox">Tees</label>
+        <select id="teeBox"><option value="white">White</option><option value="yellow">Yellow</option></select></div>
+      <div class="ctl"><label for="hcp">Handicap index</label>
+        <input type="number" id="hcp" step="0.1" inputmode="decimal"></div>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section aria-label="Targets">
+    <h2 id="tHead">Targets</h2>
+    <div class="targets" id="targets"></div>
+    <div class="fine" id="tNote"></div>
+    <div class="sub" id="card"></div>
+  </section>
+
+  <section aria-label="What Caddy has learned">
+    <h2>Learned today</h2>
+    <div class="fine">After a shot you struck the way you meant to, open "Log this shot" on the hole and tap where it finished against the target. Caddy moves that club's distance and your aim to match. Leave out the thin ones and the shanks.</div>
+    <div class="learnlist" id="learnlist"></div>
+    <div class="row"><button type="button" class="btn" id="undo">Undo last shot</button><button type="button" class="btn" id="clearlog">Forget all logged shots</button></div>
+  </section>
+
+  <section aria-label="Hole plan">
+    <h2>Hole by hole</h2>
+    <div class="fine" id="hNote"></div>
+    <div class="holes" id="holes"></div>
+  </section>
+
+  <section aria-label="Backup">
+    <h2>Backup</h2>
+    <div class="fine">Everything you change lives on this phone only. Copy a backup to move it to another phone or browser, or to keep it safe.</div>
+    <div class="row"><button type="button" class="btn" id="exportBtn">Copy backup</button><button type="button" class="btn" id="importBtn">Restore from backup</button></div>
+    <textarea id="backup" aria-label="Backup text" placeholder="Paste a backup here, then tap Restore."></textarea>
+    <div class="status" id="backupNote"></div>
+  </section>
+
+  <section aria-label="Bag">
+    <h2>Your bag</h2>
+    <div class="fine">Good-strike carries in normal conditions. <b>Dr and 3w are guesses</b>: put your real numbers in before you tee off.</div>
+    <div class="bag" id="bag"></div>
+    <button type="button" class="btn" id="reset" style="align-self:flex-start">Reset everything to the defaults</button>
+  </section>
+</main>
+
+<script>
+/*LOGIC*/
+const BASE_TEMP = 18;
+const HOLE = ([n, par, si, y, yy, elev, bias, note, shot]) => ({n, par, si, y, yy, dir:null, elev, bias, note, shot, score:null});
+const COURSES = {
+  mielles: {
+    name: "Les Mielles", short: "Les Mielles", loops: 1, lat: 49.215, lon: -2.225,
+    rating: {white:[68.2,119], yellow:[67.3,116]},
+    meta: "Par 70. St Ouen's Bay, open to the wind off the sea.",
+    holes: [
+      [1,5,9,469,442],[2,5,5,524,520],[3,4,17,248,245],[4,4,15,309,307],[5,4,3,316,315],[6,3,11,193,178],
+      [7,4,1,440,429],[8,3,7,215,188],[9,4,13,313,310],[10,3,16,164,162],[11,4,8,356,351],[12,4,2,367,366],
+      [13,3,12,156,154],[14,5,6,521,447],[15,4,14,313,311],[16,4,4,313,304],[17,3,18,136,135],[18,4,10,254,232]
+    ].map(([n,p,si,y,yy]) => HOLE([n,p,si,y,yy,0,0,"",""]))
+  },
+  wheatlands: {
+    name: "Wheatlands", short: "Wheatlands", loops: 2, lat: 49.21, lon: -2.19, rating: null,
+    meta: "Two loops of nine, par 54, 3,112 yards.",
+    holes: [
+      [1,3,17,136,null,3,0,"Slightly uphill. 9i is your usual club here.",""],
+      [2,3,15,137,null,-6,0,"Downhill. Your shot here: three-quarter 50°, land it short and let it run on.","GW ¾"],
+      [3,3,7,182,null,-22,0,"Massively downhill. Your usual 8i comes up short, so this is at least one more club.",""],
+      [4,3,1,213,null,8,0,"Back up the hill. Water behind the green: hybrid keeps the water out of play. Front edge is a good result.","4h"],
+      [5,3,13,177,null,0,4,"Moves left to right, fairly flat. Start it well left and let the fade work. You remember 7i or 6i here, so the 5i is the cold-day club.",""],
+      [6,3,11,164,null,-12,0,"Big downhill. Your usual 8i or 9i comes up short.",""],
+      [7,3,5,185,null,8,0,"Back up the hill. 5i has come up short here before.",""],
+      [8,3,3,200,null,0,0,"Flat, but over a dip. It has to carry all the way.",""],
+      [9,3,9,162,null,0,0,"Flat. Water wraps the green: centre of the green only, no pin hunting.",""]
+    ].map(HOLE)
+  }
+};
+// Sunday 29 Nov, St Ouen's Bay, from yr.no on Saturday night. Hour -> [temp C, wind mph, from deg]
+const FORECAST = {date:"2026-11-29", by:{7:[12,16,315],8:[12,13,270],9:[12,16,270],10:[12,16,270],11:[12,16,270],12:[12,16,270],13:[12,16,225],14:[12,16,225],15:[12,16,225],16:[12,16,225]}};
+const DEFAULTS = {
+  temp: 12, wind: 16, windFrom: 270, soft: 1, strike: 0.95, hcp: 6, teeHour: 10,
+  course: "mielles", teeBox: "white",
+  clubs: [["LW",88],["SW",106],["GW",124],["PW",137],["9i",150],["8i",161],["7i",170],["6i",177],["5i",185],["4h",214],["5w",229],["3w",240],["Dr",255]],
+  log: [],
+  holes: {mielles: COURSES.mielles.holes, wheatlands: COURSES.wheatlands.holes}
+};
+
+function factor(s){ return (1 - (BASE_TEMP - s.temp) * 0.002) * (s.soft ? 0.97 : 1); }
+function windParts(s, h){
+  if (h.dir === null || !s.wind) return {head:0, right:0, set:h.dir !== null};
+  const a = (s.windFrom - h.dir) * Math.PI / 180;
+  return {head: s.wind * Math.cos(a), right: -s.wind * Math.sin(a), set:true};
+}
+// Learn-as-you-play: each logged shot says how far long/short (d) and left/right (l, + is right) it finished of the target.
+// Shrunk toward zero so one shot nudges and a pattern moves it.
+function learnClub(s, name){
+  const L = s.log.filter(x => x.c === name).slice(-15), n = L.length;
+  return {n, d: n ? L.reduce((t, x) => t + x.d, 0) / (n + 2) : 0};
+}
+function learnSide(s){
+  const L = s.log.slice(-20), n = L.length;
+  return {n, l: n ? L.reduce((t, x) => t + x.l, 0) / (n + 3) : 0};
+}
+function bag(s){
+  const f = factor(s);
+  return s.clubs.map(([name, stock]) => {
+    const L = learnClub(s, name);
+    return {name, stock, flush: stock * f + L.d, typical: stock * f * s.strike + L.d, learn: L};
+  });
+}
+function nearest(list, d){
+  let best = null;
+  for (const c of list){ if (!best || Math.abs(c.typical - d) < Math.abs(best.typical - d)) best = c; }
+  return best;
+}
+function yards(s, h){ return s.teeBox === "yellow" && h.yy ? h.yy : h.y; }
+function aimFor(s, h, w, dist){
+  const side = learnSide(s);
+  return Math.round(0.03 * dist + (h.bias || 0) + 0.005 * dist * w.right + side.l);
+}
+function plan(s, h){
+  const w = windParts(s, h), y = yards(s, h);
+  const flat = y + (+h.elev || 0);
+  const need = flat * (1 + (w.head > 0 ? 0.01 : 0.005) * w.head);
+  const all = bag(s), deck = all.filter(c => c.name !== "Dr");
+  const dr = all.find(c => c.name === "Dr") || all[all.length - 1];
+  const shots = [];
+  let approach;
+  if (h.par === 3){
+    const c = nearest(deck, need);
+    shots.push({c, to: need, why: "to the green"});
+    approach = need;
+  } else {
+    let tee = dr, rem = need - dr.typical, why = "";
+    if (rem <= 12){ why = "green is in range: front edge is fine"; }
+    else if (h.par === 4 && rem >= 35 && rem < 55){
+      // Driver leaves an awkward half-wedge: lay back to a full one instead.
+      const alt = deck.filter(c => c.typical >= 180).map(c => ({c, r: need - c.typical})).filter(o => o.r >= 75 && o.r <= 140);
+      if (alt.length){ const o = alt.reduce((a, b) => Math.abs(a.r - 110) < Math.abs(b.r - 110) ? a : b); tee = o.c; rem = o.r; why = "leaves a full wedge, not an awkward half shot"; }
+    }
+    shots.push({c: tee, to: Math.min(need, tee.typical), why: why || "off the tee", tee: true});
+    if (rem > 12){
+      const fw = deck[deck.length - 1], wedge = (all.find(c => c.name === "GW") || deck[2]).typical;
+      let r = rem, laid = false;
+      if (r > fw.typical + (h.par === 5 ? 30 : 12)){
+        const lay = nearest(deck.filter(c => c.typical <= r - 60), r - wedge) || deck[0];
+        shots.push({c: lay, to: lay.typical, why: h.par === 5 ? "lay up" : "won't reach in two: lay up"});
+        r -= lay.typical; laid = true;
+      }
+      const c = nearest(deck, r);
+      const why2 = r <= 45 ? "chip it close" : laid ? "full wedge in" : h.par === 5 ? (r > c.typical + 5 && c === fw ? "go for it if the lie is good: short is fine" : "go for it if the lie is good") : r > c.typical + 5 && c === fw ? "may come up short: short is fine" : "to the green";
+      shots.push({c, to: r, why: why2});
+      approach = h.par === 5 && !laid && r > 60 ? Math.max(30, r - c.typical) : r;
+    } else approach = 30;
+  }
+  for (const sh of shots) sh.aim = aimFor(s, h, w, sh.to);
+  const f = factor(s);
+  let gir = Math.min(0.8, Math.max(0.1, 1.10 - 0.004 * (approach / f))) * (1 - 0.01 * Math.max(0, s.wind - 8));
+  if (shots.length > Math.max(1, h.par - 2)) gir *= 0.15;
+  const fir = h.par === 3 ? null : Math.max(0.25, (shots[0].c.name === "Dr" ? 0.55 : 0.65) - 0.01 * Math.max(0, Math.abs(w.right) - 5));
+  const parts = {slope: +h.elev || 0, wind: need - flat};
+  return {w, y, need, parts, shots, approach, gir, fir};
+}
+function targets(s){
+  const C = COURSES[s.course], H = s.holes[s.course], k = C.loops;
+  let gir = 0, fir = 0, nf = 0, par = 0;
+  for (const h of H){ const p = plan(s, h); gir += p.gir * k; par += h.par * k; if (p.fir !== null){ fir += p.fir * k; nf += k; } }
+  const N = H.length * k; gir = Math.round(gir); fir = Math.round(fir);
+  const miss = N - gir, ud = Math.round(miss * 0.38);
+  const r = C.rating && C.rating[s.teeBox];
+  const toHcp = r ? Math.round(r[0] + s.hcp * r[1] / 113) : null;
+  return {gir, fir, nf, ud, miss, putts: 2 * N - ud, par, score: par + miss - ud, toHcp, N};
+}
+/*END*/
+
+const KEY = "caddy-v4", OLD = "caddy-wheatlands-v3";
+const POINTS = ["N","NE","E","SE","S","SW","W","NW"];
+const DIST = [[-12,"Way short"],[-6,"Short"],[0,"Pin high"],[6,"Long"],[12,"Way long"]];
+const SIDE = [[-6,"Left"],[0,"On line"],[6,"Right"]];
+const clone = o => JSON.parse(JSON.stringify(o));
+let s = load();
+const open = new Set();
+const pick = {};
+let liveNote = "";
+
+function load(){
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch(e){}
+  const d = clone(DEFAULTS), out = Object.assign(d, saved);
+  out.holes = Object.assign(clone(DEFAULTS.holes), saved.holes || {});
+  for (const k of Object.keys(COURSES)) if (!Array.isArray(out.holes[k]) || out.holes[k].length !== COURSES[k].holes.length) out.holes[k] = clone(COURSES[k].holes);
+  if (!COURSES[out.course]) out.course = "mielles";
+  if (!Array.isArray(out.clubs) || !out.clubs.length) out.clubs = clone(DEFAULTS.clubs);
+  if (!Array.isArray(out.log)) out.log = [];
+  if (!saved.holes){
+    // Carry over your Wheatlands edits and bag from the old version.
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD) || "null");
+      if (old && Array.isArray(old.holes) && old.holes.length === 9)
+        out.holes.wheatlands = old.holes.map((h, i) => Object.assign(clone(COURSES.wheatlands.holes[i]), h, {par:3, score:null}));
+      if (old && Array.isArray(old.clubs) && old.clubs.length){
+        out.clubs = old.clubs.slice();
+        for (const c of DEFAULTS.clubs) if (!out.clubs.some(x => x[0] === c[0])) out.clubs.push(c.slice());
+        out.clubs.sort((a, b) => a[1] - b[1]);
+      }
+    } catch(e){}
+  }
+  return out;
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} }
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const H = () => s.holes[s.course];
+const sg = v => (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
+
+function dial(h){
+  if (h.dir === null) return '<svg class="dial" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--rule)" stroke-width="2" stroke-dasharray="3 4"/><text x="28" y="33" text-anchor="middle" font-size="16" fill="var(--soft)">?</text></svg>';
+  const rel = s.windFrom - h.dir;
+  const arrow = s.wind ? `<g transform="rotate(${rel} 28 28)"><line x1="28" y1="6" x2="28" y2="26" stroke="var(--flag)" stroke-width="3" stroke-linecap="round"/><path d="M22 20 L28 29 L34 20 Z" fill="var(--flag)"/></g>` : "";
+  return `<svg class="dial" viewBox="0 0 56 56" role="img" aria-label="Wind relative to the hole"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--rule)" stroke-width="2"/><path d="M28 50 L28 34" stroke="var(--green)" stroke-width="2"/><circle cx="28" cy="32" r="3" fill="var(--green)"/>${arrow}</svg>`;
+}
+function windText(w){
+  if (!w.set) return s.wind ? `<span class="warn">Wind not applied yet: tell Caddy which way this hole plays (below).</span>` : "No wind entered.";
+  if (!s.wind) return "No wind entered.";
+  const bits = [], hd = Math.round(Math.abs(w.head)), cr = Math.round(Math.abs(w.right));
+  if (hd >= 1) bits.push(`${hd} mph ${w.head > 0 ? "into" : "helping"}`);
+  if (cr >= 1) bits.push(`${cr} mph from the ${w.right > 0 ? "left" : "right"}`);
+  return bits.length ? "Wind " + bits.join(", ") + "." : "Wind has no real effect here.";
+}
+function aimText(a){
+  if (a >= 2) return `aim ${a} left`;
+  if (a <= -2) return `aim ${-a} right`;
+  return "aim centre";
+}
+function learnTag(c){
+  if (!c.learn.n || Math.abs(c.learn.d) < 1.5) return "";
+  return ` <span class="learnt">(${c.name} ${c.learn.d > 0 ? "going" : "coming up"} ${Math.abs(Math.round(c.learn.d))} ${c.learn.d > 0 ? "long" : "short"} today)</span>`;
+}
+function dirOptions(h){
+  let o = `<option value="">Not set</option>` + POINTS.map((pt, k) => `<option value="${k * 45}" ${h.dir === k * 45 ? "selected" : ""}>${pt}</option>`).join("");
+  if (h.dir !== null && h.dir % 45) o += `<option value="${h.dir}" selected>Compass ${h.dir}°</option>`;
+  return o;
+}
+
+function renderTop(){
+  const C = COURSES[s.course];
+  $("courses").innerHTML = Object.entries(COURSES).map(([k, c]) => `<button type="button" data-course="${k}" aria-pressed="${k === s.course}">${c.short}</button>`).join("");
+  $("cname").textContent = C.name;
+  const yds = H().reduce((t, h) => t + yards(s, h), 0) * C.loops;
+  $("cmeta").textContent = C.meta + (C.rating ? ` ${s.teeBox === "yellow" ? "Yellow" : "White"} tees, ${yds.toLocaleString()} yards.` : "");
+  $("teeBoxCtl").style.display = C.rating ? "" : "none";
+  $("o-temp").textContent = s.temp;
+  $("o-wind").textContent = s.wind;
+  $("windFrom").value = (Math.round(s.windFrom / 45) % 8) * 45;
+  $("tee").value = s.teeHour;
+  $("strike").value = s.strike;
+  $("soft").value = s.soft;
+  $("teeBox").value = s.teeBox;
+  $("hcp").value = s.hcp;
+  const longer = Math.round((1 / factor(s) - 1) * 100);
+  $("pct").textContent = (longer >= 0 ? "+" : "") + longer + "%";
+  $("pctText").textContent = longer > 0 ? "longer than the card before wind, from cool air and soft ground." : longer < 0 ? "shorter than the card before wind." : "Playing to the card before wind.";
+  const unset = H().filter(h => h.dir === null).length;
+  $("status").innerHTML = esc(liveNote || "Forecast for Sunday from yr.no on Saturday night: 12°C, about 16 mph, from the west in the morning, swinging south-west after 1pm. Pick your tee time and it sets the wind.")
+    + (s.wind && unset ? `<br><span class="warn">${unset} hole${unset > 1 ? "s" : ""} still need a direction before wind counts. On each tee, tap how the wind feels (into, helping, left, right) or point the phone down the hole.</span>` : "");
+  $("hNote").textContent = C.loops === 2 ? "Same card both loops. Aim points allow for your fade, so they sit left of centre before any wind."
+    : "Aim points allow for your fade, so they sit left of centre before any wind. Yardages and par come from GolfPass and 18Birdies; another site lists a different back nine, so check the card in the pro shop and fix any hole that's wrong.";
+}
+function renderTargets(){
+  const t = targets(s), C = COURSES[s.course];
+  $("tHead").textContent = `Targets for ${t.N}`;
+  const tiles = C.loops === 2
+    ? [[t.gir, "greens in regulation"], [t.putts, "putts or fewer"], [`${t.ud}/${t.miss}`, "up and downs"], [t.score, `score (${sg(t.score - t.par)})`]]
+    : [[`${t.fir}/${t.nf}`, "fairways"], [t.gir, "greens in regulation"], [t.putts, "putts or fewer"], [t.score, `score (${sg(t.score - t.par)})`]];
+  $("targets").innerHTML = tiles.map(([b, l]) => `<div class="tile"><b>${b}</b><span>${l}</span></div>`).join("");
+  $("tNote").textContent = "Rule-of-thumb marks for a 6 handicap at these distances in this wind, not your own stats yet."
+    + (t.toHcp ? ` Playing to your handicap off these tees is about ${t.toHcp}.` : "");
+  const played = H().filter(h => h.score > 0);
+  if (!played.length){ $("card").textContent = "Put your score in on each hole and your running total shows here."; return; }
+  const tot = played.reduce((a, h) => a + h.score, 0), par = played.reduce((a, h) => a + h.par, 0);
+  const pace = played.reduce((a, h) => a + h.par + (1 - plan(s, h).gir) * 0.62, 0);
+  $("card").innerHTML = `<b>${tot}</b> through ${played.length} (${tot === par ? "level" : sg(tot - par)}). Target pace for those holes is about ${Math.round(pace)}.`;
+}
+function renderLearn(){
+  const all = bag(s).filter(c => c.learn.n), side = learnSide(s);
+  if (!s.log.length){ $("learnlist").innerHTML = '<div class="fine">Nothing logged yet.</div>'; return; }
+  const rows = all.map(c => `<div><b>${esc(c.name)}</b>: ${c.learn.n} shot${c.learn.n > 1 ? "s" : ""}, now playing ${Math.round(c.typical)} on a typical strike (${Math.abs(c.learn.d) < 1 ? "as expected" : sg(c.learn.d) + " yds"})</div>`);
+  if (side.n >= 2 && Math.abs(side.l) >= 1) rows.push(`<div><b>Line</b>: finishing about ${Math.abs(Math.round(side.l))} yds ${side.l > 0 ? "right" : "left"} on average, so aim points have moved ${side.l > 0 ? "further left" : "back right"}.</div>`);
+  $("learnlist").innerHTML = rows.join("");
+}
+function shotRow(sh, i, par){
+  const label = par === 3 ? "Tee" : i === 0 ? "Tee" : /lay up/.test(sh.why) ? "Lay" : "In";
+  return `<div><b>${esc(sh.c.name)}</b><span>${label}: ${Math.round(sh.to)} yds, ${aimText(sh.aim)}. ${esc(sh.why.charAt(0).toUpperCase() + sh.why.slice(1))}.</span></div>`;
+}
+function renderHoles(){
+  const C = COURSES[s.course];
+  $("holes").innerHTML = H().map((h, i) => {
+    const p = plan(s, h), first = p.shots[0], c = first.c;
+    const call = h.shot ? esc(h.shot) : esc(c.name);
+    const label = C.loops === 2 ? `${h.n} &amp; ${h.n + 9}` : `${h.n}`;
+    const P = pick[i] || {};
+    const clubSel = P.c || (p.shots[p.shots.length - 1] || first).c.name;
+    const fl = h.par === 3 ? c.flush - p.need : 0;
+    return `<article class="hole">
+      <div class="top">
+        <div class="num">${label}<small>Par ${h.par} · ${p.y} yds · SI ${h.si}</small></div>
+        <div><div class="call">${call}${h.shot ? "<em>your shot</em>" : ""}</div>
+          <div class="plays">Plays like ${Math.round(p.need)}${Math.round(p.parts.wind) ? ` (wind ${sg(p.parts.wind)})` : ""}${Math.round(p.parts.slope) ? ` (slope ${sg(p.parts.slope)})` : ""}${h.shot ? `. The maths says ${esc(c.name)}` : ""}</div></div>
+        ${dial(h)}
+      </div>
+      ${h.par === 3 ? `<div class="aim">${aimText(first.aim).replace(/^a/, "A")}${Math.abs(first.aim) >= 2 ? " of centre" : ""}</div>` : ""}
+      ${h.par === 3 ? `<div class="sub">Typical strike ${Math.round(c.typical)}, flushed ${Math.round(c.flush)}.${learnTag(c)}</div>` : `<div class="shots">${p.shots.map((sh, k) => shotRow(sh, k, h.par)).join("")}</div>${p.shots.map(sh => learnTag(sh.c)).filter(Boolean).map(t => `<div class="sub">${t}</div>`).join("")}`}
+      <div class="sub">${windText(p.w)}</div>
+      ${fl > 15 && !h.shot ? '<div class="sub warn">A flushed one goes long. Long is the miss to avoid.</div>' : ""}
+      ${h.note ? `<div class="note">${esc(h.note)}</div>` : ""}
+      <div class="score"><label class="lab" for="score-${i}">Your score</label><input type="number" id="score-${i}" data-i="${i}" data-f="score" value="${h.score || ""}" min="1" max="15" inputmode="numeric"></div>
+      <details data-key="w${i}" ${open.has("w" + i) ? "open" : ""}><summary>Set the wind on this hole</summary>
+        <div class="fine">Stand on the tee facing the flag. How does the wind feel?</div>
+        <div class="chips" style="margin-top:6px">
+          <button type="button" data-rel="0" data-i="${i}">In my face</button>
+          <button type="button" data-rel="180" data-i="${i}">At my back</button>
+          <button type="button" data-rel="-90" data-i="${i}">From my left</button>
+          <button type="button" data-rel="90" data-i="${i}">From my right</button>
+        </div>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn" data-compass="${i}">Point phone at the flag</button><span class="fine" id="cmp-${i}"></span></div>
+        <div class="fine">Hold the phone flat, top edge toward the flag. Caddy keeps the hole's direction, so if the wind swings later it works out the new effect itself.</div>
+      </details>
+      <details data-key="l${i}" ${open.has("l" + i) ? "open" : ""}><summary>Log this shot</summary>
+        <div class="edit">
+          <div class="wide"><label class="lab" for="lc-${i}">Club</label>
+            <select id="lc-${i}" data-pick="${i}">${s.clubs.map(([n]) => `<option ${n === clubSel ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+          <div class="wide"><span class="lab">Distance against the target</span><div class="chips">${DIST.map(([v, t]) => `<button type="button" data-ld="${v}" data-i="${i}" aria-pressed="${P.d === v}">${t}</button>`).join("")}</div></div>
+          <div class="wide"><span class="lab">Line</span><div class="chips">${SIDE.map(([v, t]) => `<button type="button" data-ll="${v}" data-i="${i}" aria-pressed="${P.l === v}">${t}</button>`).join("")}</div></div>
+          <div class="wide"><button type="button" class="btn go" data-save="${i}">Save shot</button></div>
+        </div>
+      </details>
+      <details data-key="e${i}" ${open.has("e" + i) ? "open" : ""}><summary>Edit hole ${h.n}</summary>
+        <div class="edit">
+          <div><label class="lab" for="dir-${i}">Playing toward</label>
+            <select id="dir-${i}" data-i="${i}" data-f="dir">${dirOptions(h)}</select></div>
+          <div><label class="lab" for="elev-${i}">Uphill + / downhill − yds</label>
+            <input type="number" id="elev-${i}" data-i="${i}" data-f="elev" value="${h.elev}" step="1" inputmode="numeric"></div>
+          <div><label class="lab" for="yds-${i}">Yards</label>
+            <input type="number" id="yds-${i}" data-i="${i}" data-f="y" value="${p.y}" step="1" inputmode="numeric"></div>
+          <div><label class="lab" for="par-${i}">Par</label>
+            <select id="par-${i}" data-i="${i}" data-f="par">${[3,4,5].map(v => `<option ${h.par === v ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+          <div class="wide"><label class="lab" for="shot-${i}">My own shot (replaces the club call)</label>
+            <input type="text" id="shot-${i}" data-i="${i}" data-f="shot" value="${esc(h.shot || "")}" maxlength="14"></div>
+          <div class="wide"><label class="lab" for="note-${i}">Trouble and safe miss</label>
+            <textarea id="note-${i}" data-i="${i}" data-f="note">${esc(h.note)}</textarea></div>
+        </div>
+      </details>
+    </article>`;
+  }).join("");
+}
+function renderBag(){
+  $("bag").innerHTML = s.clubs.map(([n, y], i) => `<div><span>${esc(n)}</span><input type="number" id="club-${i}" data-c="${i}" value="${y}" step="1" inputmode="numeric" aria-label="${esc(n)} yards"></div>`).join("");
+}
+function render(){ renderTop(); renderTargets(); renderLearn(); renderHoles(); }
+
+function applyForecast(){
+  const f = FORECAST.by[s.teeHour];
+  if (f){ [s.temp, s.wind, s.windFrom] = f; }
+}
+
+$("windFrom").innerHTML = POINTS.map((p, k) => `<option value="${k * 45}">${p}</option>`).join("");
+$("tee").innerHTML = Object.keys(FORECAST.by).map(h => `<option value="${h}">${String(h).padStart(2, "0")}:00</option>`).join("");
+
+function compass(i){
+  const out = $("cmp-" + i), got = [];
+  const finish = msg => { window.removeEventListener("deviceorientationabsolute", on); window.removeEventListener("deviceorientation", on); if (msg && out) out.textContent = msg; };
+  const on = e => {
+    let hd = null;
+    if (typeof e.webkitCompassHeading === "number") hd = e.webkitCompassHeading;
+    else if (e.absolute && e.alpha !== null) hd = (360 - e.alpha) % 360;
+    if (hd === null) return;
+    got.push(hd * Math.PI / 180);
+    if (got.length >= 8){
+      const x = got.reduce((t, a) => t + Math.cos(a), 0), y = got.reduce((t, a) => t + Math.sin(a), 0);
+      const deg = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
+      finish(); H()[i].dir = deg; save(); render();
+    }
+  };
+  if (out) out.textContent = "Reading the compass…";
+  try {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") DeviceOrientationEvent.requestPermission().catch(() => {});
+    window.addEventListener("deviceorientationabsolute", on);
+    window.addEventListener("deviceorientation", on);
+  } catch(e){ finish("No compass here. Use the wind buttons."); return; }
+  setTimeout(() => { if (got.length < 8) finish("No compass reading here. Use the wind buttons."); }, 3000);
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.k){ const k = t.dataset.k; s[k] = Math.max(k === "wind" ? 0 : -5, Math.min(k === "wind" ? 45 : 35, s[k] + (+t.dataset.d))); liveNote = "Set by hand."; }
+  else if (t.dataset.course){ s.course = t.dataset.course; open.clear(); save(); render(); liveForecast(); return; }
+  else if (t.dataset.rel !== undefined){ const h = H()[+t.dataset.i]; h.dir = ((s.windFrom - +t.dataset.rel) % 360 + 360) % 360; }
+  else if (t.dataset.compass !== undefined){ compass(+t.dataset.compass); return; }
+  else if (t.dataset.ld !== undefined){ const i = +t.dataset.i; pick[i] = Object.assign(pick[i] || {}, {d: +t.dataset.ld}); }
+  else if (t.dataset.ll !== undefined){ const i = +t.dataset.i; pick[i] = Object.assign(pick[i] || {}, {l: +t.dataset.ll}); }
+  else if (t.dataset.save !== undefined){
+    const i = +t.dataset.save, P = pick[i] || {}, sel = $("lc-" + i);
+    if (P.d === undefined && P.l === undefined) return;
+    s.log.push({c: P.c || sel.value, d: P.d || 0, l: P.l || 0, hole: H()[i].n, course: s.course});
+    delete pick[i]; open.delete("l" + i);
+  }
+  else if (t.id === "exportBtn"){
+    const txt = JSON.stringify(s); $("backup").value = txt;
+    try { navigator.clipboard.writeText(txt).then(() => { $("backupNote").textContent = "Copied. Paste it somewhere safe, like a note."; }, () => { $("backupNote").textContent = "Select the text above and copy it."; }); } catch(x){ $("backupNote").textContent = "Select the text above and copy it."; }
+    return;
+  }
+  else if (t.id === "importBtn"){
+    try { const o = JSON.parse($("backup").value); if (!o || !o.holes || !o.clubs) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); s = load(); renderBag(); $("backupNote").textContent = "Restored."; }
+    catch(x){ $("backupNote").textContent = "That isn't a Caddy backup. Paste the whole text."; return; }
+  }
+  else if (t.id === "undo"){ s.log.pop(); }
+  else if (t.id === "clearlog"){ s.log = []; }
+  else if (t.id === "reset"){ try { localStorage.removeItem(KEY); } catch(x){} s = load(); open.clear(); renderBag(); }
+  else return;
+  save(); render();
+});
+document.addEventListener("toggle", e => {
+  const d = e.target; if (d.dataset && d.dataset.key){ d.open ? open.add(d.dataset.key) : open.delete(d.dataset.key); }
+}, true);
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "windFrom"){ s.windFrom = +t.value; liveNote = "Set by hand."; }
+  else if (t.id === "tee"){ s.teeHour = +t.value; applyForecast(); liveNote = ""; save(); render(); liveForecast(); return; }
+  else if (t.id === "strike") s.strike = +t.value;
+  else if (t.id === "soft") s.soft = +t.value;
+  else if (t.id === "teeBox") s.teeBox = t.value;
+  else if (t.id === "hcp"){ const v = parseFloat(t.value); if (!isNaN(v)) s.hcp = v; }
+  else if (t.dataset.pick !== undefined){ const i = +t.dataset.pick; pick[i] = Object.assign(pick[i] || {}, {c: t.value}); return; }
+  else if (t.dataset.c !== undefined){ const v = +t.value; if (v > 0) s.clubs[+t.dataset.c][1] = v; s.clubs.sort((a, b) => a[1] - b[1]); renderBag(); }
+  else if (t.dataset.f){ const h = H()[+t.dataset.i], f = t.dataset.f;
+    if (f === "dir") h.dir = t.value === "" ? null : +t.value;
+    else if (f === "note" || f === "shot") h[f] = t.value.trim();
+    else if (f === "y"){ if (+t.value > 0){ if (s.teeBox === "yellow" && h.yy) h.yy = +t.value; else h.y = +t.value; } }
+    else if (f === "par") h.par = +t.value;
+    else if (f === "score"){ const v = parseInt(t.value, 10); h.score = v > 0 ? v : null; }
+    else h.elev = +t.value || 0; }
+  else return;
+  save(); render();
+});
+
+// Live forecast: only works where the page may call outside services (for example on GitHub Pages).
+async function liveForecast(){
+  try {
+    const C = COURSES[s.course];
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${C.lat}&longitude=${C.lon}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&timezone=Europe%2FLondon&forecast_days=3`);
+    if (!r.ok) return;
+    const now = new Date(), day = new Date(now);
+    if (now.getHours() > s.teeHour + 3) day.setDate(day.getDate() + 1);
+    const ds = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    const j = await r.json(), i = j.hourly.time.indexOf(`${ds}T${String(s.teeHour).padStart(2, "0")}:00`);
+    if (i < 0) return;
+    s.temp = Math.round(j.hourly.temperature_2m[i]);
+    s.wind = Math.round(j.hourly.wind_speed_10m[i]);
+    s.windFrom = Math.round(j.hourly.wind_direction_10m[i]);
+    liveNote = `Live forecast for ${day.toLocaleDateString("en-GB", {weekday: "long"})} at ${String(s.teeHour).padStart(2, "0")}:00: ${s.temp}\u00b0C, ${s.wind} mph from ${POINTS[Math.round(s.windFrom / 45) % 8]}. Change any value to override it.`;
+    save(); render();
+  } catch(e){}
+}
+function start(){ render(); renderBag(); liveForecast(); }
+window.claude?.hot?.snapshot?.(() => ({}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start();
+</script>
+</body>
+</html>
