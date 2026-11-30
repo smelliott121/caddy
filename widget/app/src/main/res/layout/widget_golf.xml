@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <!-- Hole header: back, hole and par, forward -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/prev" style="@style/Btn" android:layout_width="44dp" android:layout_weight="0" android:text="◀" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/hole"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="HOLE 1 · PAR 4"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/total"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="Les Mielles"
+                android:textColor="#9FC2AC"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/next_top" style="@style/Btn" android:layout_width="44dp" android:layout_weight="0" android:text="▶" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Row">
+        <TextView android:id="@+id/lab_score" style="@style/Lab" android:text="SCORE" />
+        <TextView android:id="@+id/score_dn" style="@style/Btn" android:text="−" />
+        <TextView android:id="@+id/score" style="@style/Val" android:text="4" />
+        <TextView android:id="@+id/score_up" style="@style/Btn" android:text="+" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Row">
+        <TextView android:id="@+id/lab_drive" style="@style/Lab" android:text="DRIVE" />
+        <TextView android:id="@+id/drive_l" style="@style/Btn" android:text="◀ L" />
+        <TextView android:id="@+id/drive_f" style="@style/Btn" android:text="FWY" />
+        <TextView android:id="@+id/drive_r" style="@style/Btn" android:text="R ▶" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Row">
+        <TextView android:id="@+id/lab_putts" style="@style/Lab" android:text="PUTTS" />
+        <TextView android:id="@+id/putts_dn" style="@style/Btn" android:text="−" />
+        <TextView android:id="@+id/putts" style="@style/Val" android:text="2" />
+        <TextView android:id="@+id/putts_up" style="@style/Btn" android:text="+" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Row">
+        <TextView android:id="@+id/lab_pen" style="@style/Lab" android:text="DROPS" />
+        <TextView android:id="@+id/pen_dn" style="@style/Btn" android:text="−" />
+        <TextView android:id="@+id/pen" style="@style/Val" android:text="0" />
+        <TextView android:id="@+id/pen_up" style="@style/Btn" android:text="+" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Row">
+        <TextView android:id="@+id/card" style="@style/Btn" android:text="CARD" android:textSize="14sp" />
+        <TextView
+            android:id="@+id/next"
+            style="@style/Btn"
+            android:layout_weight="2"
+            android:background="@drawable/btn_go"
+            android:text="NEXT HOLE ▶"
+            android:textColor="#12301F"
+            android:textSize="15sp" />
+    </LinearLayout>
+</LinearLayout>

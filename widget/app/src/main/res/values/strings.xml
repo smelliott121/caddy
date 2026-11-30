@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Caddy Stats</string>
+    <string name="widget_name">Caddy Stats</string>
+    <string name="cover_widget_name">Caddy Stats (cover screen)</string>
+    <string name="widget_desc">Tap in score, drive, putts and penalties each hole, then send the round to Caddy</string>
+</resources>

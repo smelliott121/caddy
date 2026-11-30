@@ -649,7 +649,7 @@ function renderRound(){
   const W = whs(s);
   $("hcpbox").innerHTML = W.index !== null ? `WHS index from your ${W.n} rated Caddy rounds: <b>${W.index.toFixed(1)}</b> (OGA's WHS maths). <button type="button" class="btn" id="useIdx" style="margin-left:6px">Use it</button>`
     : `A WHS index appears here after 3 finished rounds on a rated course (you have ${W.n}).`;
-  $("rounds").innerHTML = s.rounds.slice().reverse().slice(0, 10).map(x => `<div><b>${esc(x.date)}</b> · ${esc(x.name)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}</div>`).join("");
+  $("rounds").innerHTML = s.rounds.slice().reverse().slice(0, 10).map(x => `<div><b>${esc(x.date)}</b> · ${esc(x.name)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts` : ""}</div>`).join("");
 }
 function finishRound(){
   const C = COURSES[s.course], hs = H();
@@ -663,6 +663,49 @@ function finishRound(){
   s.rounds.push({date: new Date().toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}), course: s.course, name: C.name + (R ? ` (${s.teeBox})` : C.loops === 2 ? " (one loop)" : ""), tee: s.teeBox, total, par, adj, diff, sg: g.n ? {total: g.total, by: g.by, n: g.n} : null, scores: hs.map(h => h.score)});
   for (const h of hs){ h.score = null; h.track = []; }
   $("finishNote").textContent = `Saved: ${total}${diff !== null ? `, differential ${diff.toFixed(1)}` : ""}. Scores and tracked shots are cleared for the next round; what Caddy learned about your clubs stays.`;
+}
+// A round sent from the Caddy Stats widget arrives as #round={json}: save it and show it against Caddy's targets.
+function importWidgetRound(){
+  const m = location.hash.match(/^#round=(.+)$/);
+  if (!m) return false;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch(e){}
+  let o; try { o = JSON.parse(decodeURIComponent(m[1])); } catch(e){ return false; }
+  const C = o && COURSES[o.c];
+  if (!C || !Array.isArray(o.h) || !o.h.length) return false;
+  if (s.rounds.some(r => r.id === o.id)){ $("finishNote").textContent = "That round from the widget is already saved."; return true; }
+  const n = C.holes.length * C.loops;
+  const hs = o.h.filter(x => Array.isArray(x) && x[0] >= 1 && x[0] <= n && x[1] > 0).map(([no, sc, pt, pen, d]) => {
+    const h = C.holes[(no - 1) % C.holes.length];
+    return {n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || ""};
+  });
+  if (!hs.length) return false;
+  const total = hs.reduce((t, h) => t + h.score, 0), par = hs.reduce((t, h) => t + h.par, 0);
+  const st = {n: hs.length, fir: 0, nf: 0, gir: 0, putts: 0, pen: 0, left: 0, right: 0};
+  for (const h of hs){
+    if (h.par >= 4 && h.d){ st.nf++; if (h.d === "F") st.fir++; }
+    if (h.d === "L") st.left++;
+    if (h.d === "R") st.right++;
+    if (h.score - h.putts <= h.par - 2) st.gir++;
+    st.putts += h.putts; st.pen += h.pen;
+  }
+  const full = hs.length === n, R = full && C.rating && C.rating[s.teeBox];
+  let adj = null, diff = null;
+  if (R){ adj = OGA.adjustedScore(hs.map(h => ({score: h.score, par: h.par, strokeIndex: h.si})), s.hcp, {courseRating: R[0], slopeRating: R[1]}); diff = OGA.calculateDifferential(adj, R[0], R[1]); }
+  s.rounds.push({id: o.id, date: new Date(o.id || Date.now()).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}), course: o.c,
+    name: C.name + (R ? ` (${s.teeBox})` : "") + (full ? "" : ` (${hs.length} holes)`), tee: s.teeBox, total, par, adj, diff, sg: null,
+    scores: hs.map(h => h.score), stats: st, src: "widget"});
+  save();
+  const t = targets(Object.assign({}, s, {course: o.c}));
+  const vs = (got, want, better) => full ? ` (target ${want}${got === want ? ", bang on" : (better ? got > want : got < want) ? ", beat it" : ""})` : "";
+  const parts = [];
+  if (st.nf) parts.push(`fairways ${st.fir}/${st.nf}` + (full && t.nf ? vs(st.fir, t.fir, true) : ""));
+  parts.push(`greens ${st.gir}/${st.n}` + vs(st.gir, t.gir, true));
+  parts.push(`${st.putts} putts` + vs(st.putts, t.putts, false));
+  if (st.pen) parts.push(`${st.pen} drop${st.pen > 1 ? "s" : ""}`);
+  const miss = st.left + st.right ? ` Missed off the tee ${st.left} left, ${st.right} right.` : "";
+  $("finishNote").textContent = `Round from the widget saved: ${total} (${total === par ? "level" : sg(total - par)})${diff !== null ? `, differential ${diff.toFixed(1)}` : ""}. ` +
+    parts.join(", ").replace(/^./, c => c.toUpperCase()) + "." + miss;
+  return true;
 }
 function renderBag(){
   $("bag").innerHTML = s.clubs.map(([n, y], i) => `<div><span>${esc(n)}</span><input type="number" id="club-${i}" data-c="${i}" value="${y}" step="1" inputmode="numeric" aria-label="${esc(n)} yards"></div>`).join("");
@@ -992,7 +1035,13 @@ function drawMap(){
   $("mNote").textContent = note;
   $("mLies").innerHTML = (near && g) ? '<span class="lab" style="align-self:center">Ball here, lie:</span>' + LIES.map(([k, t]) => `<button type="button" data-ml="${k}">${t}</button>`).join("") : "";
 }
-function start(){ for (const c of Object.keys(COURSES)) loadOsmCache(c); render(); renderBag(); liveForecast(); }
+function start(){
+  for (const c of Object.keys(COURSES)) loadOsmCache(c);
+  const imported = importWidgetRound();
+  render(); renderBag(); liveForecast();
+  if (imported) document.querySelector('section[aria-label="Round"]')?.scrollIntoView({behavior: "smooth"});
+}
+window.addEventListener("hashchange", () => { if (importWidgetRound()){ render(); document.querySelector('section[aria-label="Round"]')?.scrollIntoView({behavior: "smooth"}); } });
 window.claude?.hot?.snapshot?.(() => ({}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start();
 </script>

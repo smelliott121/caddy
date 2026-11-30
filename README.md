@@ -10,6 +10,12 @@ A phone golf caddy for Jersey courses (Les Mielles, Wheatlands).
 
 Live app: https://smelliott121.github.io/caddy/ (the previous version is at `classic.html`).
 
+## Caddy Stats widget (cover screen)
+A small Android widget in `widget/` for tapping in each hole on the Flip cover screen: score, where the drive went, putts and drops (GIR is worked out).
+On the last hole, **Send to Caddy** opens this app and saves the round with your fairways, greens and putts against Caddy's targets.
+
+Install: open the **Releases** page, download `CaddyStats.apk` from the "widget" release, install it, then add **Caddy Stats (cover screen)** in Settings → Cover screen → Widgets.
+
 ## Credits
 - Strokes-gained baselines, expected strokes, WHS handicap and geo helpers: [OGA, Open Golf App](https://github.com/cner-smith/opengolfapp), MIT licence, bundled unchanged in `oga-core.js` (see `LICENSE-OGA.txt`).
 - Map approach (Overpass + Esri imagery) follows [Ace](https://github.com/bdlucas1/ace); no Ace code is included.
