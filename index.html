@@ -95,6 +95,7 @@ svg.dial{width:56px;height:56px;display:block}
 .track div{display:grid;grid-template-columns:24px 1fr auto auto;gap:8px;align-items:center}
 .track button{min-height:32px;min-width:32px;border-radius:6px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer}
 .sgp{color:var(--green);font-weight:700}.sgn{color:var(--flag);font-weight:700}
+.takeaways{margin:6px 0 0 18px;padding:0}.takeaways li{margin:3px 0}
 .rounds{display:flex;flex-direction:column;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
 .rounds div{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
 .sgbars{display:grid;grid-template-columns:96px 1fr 48px;gap:4px 8px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
@@ -140,7 +141,7 @@ svg.dial{width:56px;height:56px;display:block}
       <div class="ctl"><label for="soft">Ground</label>
         <select id="soft"><option value="1">Soft, little run</option><option value="0">Firm, normal run</option></select></div>
       <div class="ctl" id="teeBoxCtl"><label for="teeBox">Tees</label>
-        <select id="teeBox"><option value="white">White</option><option value="yellow">Yellow</option></select></div>
+        <select id="teeBox"><option value="white">White</option><option value="yellow">Yellow</option><option value="blue">Blue (winter)</option></select></div>
       <div class="ctl"><label for="hcp">Handicap index</label>
         <input type="number" id="hcp" step="0.1" inputmode="decimal"></div>
     </div>
@@ -165,6 +166,8 @@ svg.dial{width:56px;height:56px;display:block}
     <h2>This round</h2>
     <div class="fine">Track shots on any hole (by hand or from the map with GPS) and Caddy works out strokes gained with OGA's baselines for your handicap: where you gained and lost shots against a typical player of your level.</div>
     <div id="sgbox"></div>
+    <div class="row"><button type="button" class="btn" id="toWidget">Send plan to widget</button></div>
+    <div class="fine">Puts each hole's tee club, aim and plays-like yardage on the Caddy Stats widget. Set the tee time and wind first.</div>
     <div class="row"><button type="button" class="btn go" id="finish">Finish round and save it</button></div>
     <div class="status" id="finishNote"></div>
     <div id="hcpbox" class="sub"></div>
@@ -213,6 +216,9 @@ svg.dial{width:56px;height:56px;display:block}
 /*LOGIC*/
 const BASE_TEMP = 18;
 const HOLE = ([n, par, si, y, yy, elev, bias, note, shot]) => ({n, par, si, y, yy, dir:null, elev, bias, note, shot, score:null});
+// Les Mielles blue tees (winter), from the club's card. Men keep the white/yellow par 70 and stroke index.
+const BLUE_YDS = [344,451,218,291,267,151,358,147,288,126,280,315,122,386,246,265,112,209];
+const TEE_NAMES = {white: "White", yellow: "Yellow", blue: "Blue"};
 const COURSES = {
   mielles: {
     name: "Les Mielles", short: "Les Mielles", loops: 1, lat: 49.215, lon: -2.225,
@@ -222,7 +228,7 @@ const COURSES = {
       [1,5,9,469,442],[2,5,5,524,520],[3,4,17,248,245],[4,4,15,309,307],[5,4,3,316,315],[6,3,11,193,178],
       [7,4,1,440,429],[8,3,7,215,188],[9,4,13,313,310],[10,3,16,164,162],[11,4,8,356,351],[12,4,2,367,366],
       [13,3,12,156,154],[14,5,6,521,447],[15,4,14,313,311],[16,4,4,313,304],[17,3,18,136,135],[18,4,10,254,232]
-    ].map(([n,p,si,y,yy]) => HOLE([n,p,si,y,yy,0,0,"",""]))
+    ].map(([n,p,si,y,yy]) => HOLE([n,p,si,y,yy,0,0,"",""])).map((h, i) => Object.assign(h, {yb: BLUE_YDS[i]}))
   },
   wheatlands: {
     name: "Wheatlands", short: "Wheatlands", loops: 2, lat: 49.21, lon: -2.19, rating: null,
@@ -278,7 +284,7 @@ function nearest(list, d){
   for (const c of list){ if (!best || Math.abs(c.typical - d) < Math.abs(best.typical - d)) best = c; }
   return best;
 }
-function yards(s, h){ return s.teeBox === "yellow" && h.yy ? h.yy : h.y; }
+function yards(s, h){ return s.teeBox === "yellow" && h.yy ? h.yy : s.teeBox === "blue" && h.yb ? h.yb : h.y; }
 function aimFor(s, h, w, dist){
   const side = learnSide(s);
   return Math.round(0.03 * dist + (h.bias || 0) + 0.005 * dist * w.right + side.l);
@@ -437,6 +443,7 @@ function load(){
   const d = clone(DEFAULTS), out = Object.assign(d, saved);
   out.holes = Object.assign(clone(DEFAULTS.holes), saved.holes || {});
   for (const k of Object.keys(COURSES)) if (!Array.isArray(out.holes[k]) || out.holes[k].length !== COURSES[k].holes.length) out.holes[k] = clone(COURSES[k].holes);
+  out.holes.mielles.forEach((h, i) => { if (!h.yb) h.yb = BLUE_YDS[i]; });
   if (!COURSES[out.course]) out.course = "mielles";
   if (!Array.isArray(out.clubs) || !out.clubs.length) out.clubs = clone(DEFAULTS.clubs);
   if (!Array.isArray(out.log)) out.log = [];
@@ -496,7 +503,7 @@ function renderTop(){
   $("courses").innerHTML = Object.entries(COURSES).map(([k, c]) => `<button type="button" data-course="${k}" aria-pressed="${k === s.course}">${c.short}</button>`).join("");
   $("cname").textContent = C.name;
   const yds = H().reduce((t, h) => t + yards(s, h), 0) * C.loops;
-  $("cmeta").textContent = C.meta + (C.rating ? ` ${s.teeBox === "yellow" ? "Yellow" : "White"} tees, ${yds.toLocaleString()} yards.` : "");
+  $("cmeta").textContent = C.meta + (C.rating ? ` ${TEE_NAMES[s.teeBox] || "White"} tees, ${yds.toLocaleString()} yards.` : "");
   $("teeBoxCtl").style.display = C.rating ? "" : "none";
   $("o-temp").textContent = s.temp;
   $("o-wind").textContent = s.wind;
@@ -649,7 +656,8 @@ function renderRound(){
   const W = whs(s);
   $("hcpbox").innerHTML = W.index !== null ? `WHS index from your ${W.n} rated Caddy rounds: <b>${W.index.toFixed(1)}</b> (OGA's WHS maths). <button type="button" class="btn" id="useIdx" style="margin-left:6px">Use it</button>`
     : `A WHS index appears here after 3 finished rounds on a rated course (you have ${W.n}).`;
-  $("rounds").innerHTML = s.rounds.slice().reverse().slice(0, 10).map(x => `<div><b>${esc(x.date)}</b> · ${esc(x.name)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts` : ""}</div>`).join("");
+  const tr = trendText();
+  $("rounds").innerHTML = (tr ? `<div class="sub">${esc(tr)}</div>` : "") + s.rounds.slice().reverse().slice(0, 10).map(x => `<div><b>${esc(x.date)}</b> · ${esc(x.name)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts${x.stats.scrOf ? ` · up and down ${x.stats.scr}/${x.stats.scrOf}` : ""}` : ""}</div>`).join("");
 }
 function finishRound(){
   const C = COURSES[s.course], hs = H();
@@ -664,7 +672,73 @@ function finishRound(){
   for (const h of hs){ h.score = null; h.track = []; }
   $("finishNote").textContent = `Saved: ${total}${diff !== null ? `, differential ${diff.toFixed(1)}` : ""}. Scores and tracked shots are cleared for the next round; what Caddy learned about your clubs stays.`;
 }
+// Caddy -> widget: each hole's tee club, aim and plays-like yardage, opened in the Caddy Stats app.
+function widgetPlanLink(){
+  const C = COURSES[s.course], hs = H(), lines = [], pars = [];
+  for (let k = 0; k < C.loops; k++) for (const h of hs){
+    const p = plan(s, h), first = p.shots[0];
+    const club = h.par === 3 && h.shot ? h.shot : first.c.name;
+    lines.push(`${club} · ${aimText(first.aim)} · plays ${Math.round(p.need)}`);
+    pars.push(h.par);
+  }
+  const d = JSON.stringify({v: 1, c: s.course, tee: C.rating ? s.teeBox : "", par: pars, h: lines});
+  return `intent://plan?d=${encodeURIComponent(d)}#Intent;scheme=caddystats;package=com.smelliott.caddywidget;end`;
+}
+
 // A round sent from the Caddy Stats widget arrives as #round={json}: save it and show it against Caddy's targets.
+// Hole rows: [hole, score, putts, drops, drive L/F/R, green H/S/Lo/L/R, committed 1/0/null]
+function roundStats(hs){
+  const st = {n: hs.length, fir: 0, nf: 0, gir: 0, putts: 0, pen: 0, left: 0, right: 0, three: 0, scr: 0, scrOf: 0,
+    app: {S: 0, Lo: 0, L: 0, R: 0}, com: {n: 0, toPar: 0, fir: 0, nf: 0}, unc: {n: 0, toPar: 0, fir: 0, nf: 0}};
+  for (const h of hs){
+    if (h.par >= 4 && h.d){ st.nf++; if (h.d === "F") st.fir++; }
+    if (h.d === "L") st.left++;
+    if (h.d === "R") st.right++;
+    const gir = h.g ? h.g === "H" : h.score - h.putts <= h.par - 2;
+    if (gir) st.gir++;
+    else { st.scrOf++; if (h.score <= h.par) st.scr++; }
+    if (h.g && st.app[h.g] !== undefined) st.app[h.g]++;
+    if (h.putts >= 3) st.three++;
+    st.putts += h.putts; st.pen += h.pen;
+    if (h.c === 1 || h.c === 0){
+      const b = h.c ? st.com : st.unc;
+      b.n++; b.toPar += h.score - h.par;
+      if (h.par >= 4 && h.d){ b.nf++; if (h.d === "F") b.fir++; }
+    }
+  }
+  return st;
+}
+function takeaways(st, t, full){
+  const out = [];
+  if (full){
+    // Rough shot values against Caddy's targets: a putt is a shot, a missed green about 0.6, a missed fairway about 0.25.
+    const gaps = [["Putting", st.putts - t.putts], ["Approaches (greens)", (t.gir - st.gir) * 0.6], ["Driving (fairways)", t.nf ? (t.fir - st.fir) * 0.25 : 0]];
+    const worst = gaps.reduce((a, b) => b[1] > a[1] ? b : a);
+    if (worst[1] >= 0.5) out.push(`${worst[0]} cost you the most against target: about ${worst[1].toFixed(1)} shots.`);
+    else out.push("You hit or beat every target: fairways, greens and putts.");
+  }
+  const miss = Object.entries(st.app).filter(([, v]) => v > 0), mt = miss.reduce((a, [, v]) => a + v, 0);
+  if (mt >= 3){
+    const [k, v] = miss.reduce((a, b) => b[1] > a[1] ? b : a), name = {S: "short", Lo: "long", L: "left", R: "right"}[k];
+    if (v / mt >= 0.5) out.push(`Approaches missed ${name} ${v} of ${mt} times${k === "R" ? ", which is your fade: aim further left or take the left side of the green" : k === "S" ? ": take one more club" : k === "Lo" ? ": take one less, or hit it softer" : ""}.`);
+  }
+  const {com: c, unc: u} = st;
+  if (c.n >= 2 && u.n >= 2){
+    const diff = (u.toPar / u.n - c.toPar / c.n) * u.n; // shots saved had the uncommitted holes gone like the committed ones
+    out.push(`Committed swings on ${c.n} of ${c.n + u.n} holes. You averaged ${(c.toPar / c.n >= 0 ? "+" : "")}${(c.toPar / c.n).toFixed(2)} to par when committed and ${(u.toPar / u.n >= 0 ? "+" : "")}${(u.toPar / u.n).toFixed(2)} when not`
+      + (diff >= 1 ? `. Committing on the other ${u.n} would have been worth about ${Math.round(diff)} shot${Math.round(diff) > 1 ? "s" : ""}.` : ".") + (c.nf && u.nf ? ` Fairways ${c.fir}/${c.nf} committed vs ${u.fir}/${u.nf} not.` : ""));
+  } else if (c.n + u.n && !u.n) out.push(`Committed on every hole you marked (${c.n}). Keep doing that.`);
+  if (st.three >= 2) out.push(`${st.three} three-putts: lag the long ones to a tap-in circle.`);
+  return out.slice(0, 3);
+}
+function trendText(){
+  const R = s.rounds.filter(r => r.stats && r.stats.n >= 9).slice(-10);
+  if (R.length < 2) return "";
+  const sum = f => R.reduce((a, r) => a + f(r.stats), 0);
+  const holes = sum(x => x.n), nf = sum(x => x.nf), scrOf = sum(x => x.scrOf || 0), ci = sum(x => x.com ? x.com.n : 0), ui = sum(x => x.unc ? x.unc.n : 0);
+  const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
+  return `Last ${R.length} widget rounds: fairways ${pct(sum(x => x.fir), nf)}, greens ${pct(sum(x => x.gir), holes)}, ${(sum(x => x.putts) / holes * 18).toFixed(1)} putts per 18, scrambling ${pct(sum(x => x.scr || 0), scrOf)}` + (ci + ui ? `, committed on ${pct(ci, ci + ui)} of holes.` : ".");
+}
 function importWidgetRound(){
   const m = location.hash.match(/^#round=(.+)$/);
   if (!m) return false;
@@ -673,38 +747,36 @@ function importWidgetRound(){
   const C = o && COURSES[o.c];
   if (!C || !Array.isArray(o.h) || !o.h.length) return false;
   if (s.rounds.some(r => r.id === o.id)){ $("finishNote").textContent = "That round from the widget is already saved."; return true; }
-  const n = C.holes.length * C.loops;
-  const hs = o.h.filter(x => Array.isArray(x) && x[0] >= 1 && x[0] <= n && x[1] > 0).map(([no, sc, pt, pen, d]) => {
+  const n = C.holes.length * C.loops, tee = TEE_NAMES[o.tee] ? o.tee : "";
+  const hs = o.h.filter(x => Array.isArray(x) && x[0] >= 1 && x[0] <= n && x[1] > 0).map(([no, sc, pt, pen, d, g, c]) => {
     const h = C.holes[(no - 1) % C.holes.length];
-    return {n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || ""};
+    return {n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || "", g: g || "", c: c === 1 || c === 0 ? c : null};
   });
   if (!hs.length) return false;
   const total = hs.reduce((t, h) => t + h.score, 0), par = hs.reduce((t, h) => t + h.par, 0);
-  const st = {n: hs.length, fir: 0, nf: 0, gir: 0, putts: 0, pen: 0, left: 0, right: 0};
-  for (const h of hs){
-    if (h.par >= 4 && h.d){ st.nf++; if (h.d === "F") st.fir++; }
-    if (h.d === "L") st.left++;
-    if (h.d === "R") st.right++;
-    if (h.score - h.putts <= h.par - 2) st.gir++;
-    st.putts += h.putts; st.pen += h.pen;
-  }
-  const full = hs.length === n, R = full && C.rating && C.rating[s.teeBox];
+  const st = roundStats(hs);
+  // Men's ratings exist for white and yellow only; the blue rating on the card is the women's par 71.
+  const full = hs.length === n, R = full && C.rating && C.rating[tee || s.teeBox];
   let adj = null, diff = null;
   if (R){ adj = OGA.adjustedScore(hs.map(h => ({score: h.score, par: h.par, strokeIndex: h.si})), s.hcp, {courseRating: R[0], slopeRating: R[1]}); diff = OGA.calculateDifferential(adj, R[0], R[1]); }
+  const t = targets(Object.assign({}, s, {course: o.c}, tee ? {teeBox: tee} : {}));
+  const tk = takeaways(st, t, full);
   s.rounds.push({id: o.id, date: new Date(o.id || Date.now()).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}), course: o.c,
-    name: C.name + (R ? ` (${s.teeBox})` : "") + (full ? "" : ` (${hs.length} holes)`), tee: s.teeBox, total, par, adj, diff, sg: null,
-    scores: hs.map(h => h.score), stats: st, src: "widget"});
+    name: C.name + (tee ? ` (${tee})` : "") + (full ? "" : ` (${hs.length} holes)`), tee: tee || s.teeBox, total, par, adj, diff, sg: null,
+    scores: hs.map(h => h.score), stats: st, takeaways: tk, src: "widget"});
   save();
-  const t = targets(Object.assign({}, s, {course: o.c}));
   const vs = (got, want, better) => full ? ` (target ${want}${got === want ? ", bang on" : (better ? got > want : got < want) ? ", beat it" : ""})` : "";
   const parts = [];
   if (st.nf) parts.push(`fairways ${st.fir}/${st.nf}` + (full && t.nf ? vs(st.fir, t.fir, true) : ""));
   parts.push(`greens ${st.gir}/${st.n}` + vs(st.gir, t.gir, true));
   parts.push(`${st.putts} putts` + vs(st.putts, t.putts, false));
+  if (st.scrOf) parts.push(`up and down ${st.scr}/${st.scrOf}` + (full ? ` (target ${t.ud}/${t.miss})` : ""));
+  if (st.three) parts.push(`${st.three} three-putt${st.three > 1 ? "s" : ""}`);
   if (st.pen) parts.push(`${st.pen} drop${st.pen > 1 ? "s" : ""}`);
   const miss = st.left + st.right ? ` Missed off the tee ${st.left} left, ${st.right} right.` : "";
-  $("finishNote").textContent = `Round from the widget saved: ${total} (${total === par ? "level" : sg(total - par)})${diff !== null ? `, differential ${diff.toFixed(1)}` : ""}. ` +
-    parts.join(", ").replace(/^./, c => c.toUpperCase()) + "." + miss;
+  $("finishNote").innerHTML = esc(`Round from the widget saved: ${total} (${total === par ? "level" : sg(total - par)})${diff !== null ? `, differential ${diff.toFixed(1)}` : ""}. ` +
+    parts.join(", ").replace(/^./, c => c.toUpperCase()) + "." + miss) +
+    (tk.length ? `<ul class="takeaways">${tk.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
   return true;
 }
 function renderBag(){
@@ -787,6 +859,7 @@ document.addEventListener("click", e => {
   }
   else if (t.dataset.tdel !== undefined){ const h = H()[+t.dataset.i]; h.track.splice(+t.dataset.tdel, 1); h.score = h.track.length ? trackScore(h) : h.score; }
   else if (t.id === "finish"){ finishRound(); }
+  else if (t.id === "toWidget"){ location.href = widgetPlanLink(); }
   else if (t.id === "useIdx"){ const W = whs(s); if (W.index !== null) s.hcp = W.index; }
   else if (t.id === "undo"){ s.log.pop(); }
   else if (t.id === "clearlog"){ s.log = []; }
@@ -810,7 +883,7 @@ document.addEventListener("change", e => {
   else if (t.dataset.f){ const h = H()[+t.dataset.i], f = t.dataset.f;
     if (f === "dir"){ h.dir = t.value === "" ? null : +t.value; h.dirSrc = "user"; }
     else if (f === "note" || f === "shot") h[f] = t.value.trim();
-    else if (f === "y"){ if (+t.value > 0){ if (s.teeBox === "yellow" && h.yy) h.yy = +t.value; else h.y = +t.value; } }
+    else if (f === "y"){ if (+t.value > 0){ if (s.teeBox === "yellow" && h.yy) h.yy = +t.value; else if (s.teeBox === "blue" && h.yb) h.yb = +t.value; else h.y = +t.value; } }
     else if (f === "par") h.par = +t.value;
     else if (f === "score"){ const v = parseInt(t.value, 10); h.score = v > 0 ? v : null; }
     else { h.elev = +t.value || 0; h.elevUser = true; } }

@@ -14,7 +14,8 @@ public class GolfWidget extends AppWidgetProvider {
     static final String P = "com.smelliott.caddywidget.";
     static final String PREV = P + "PREV", SKIP = P + "SKIP", NEXT = P + "NEXT",
             S_UP = P + "S_UP", S_DN = P + "S_DN", P_UP = P + "P_UP", P_DN = P + "P_DN",
-            X_UP = P + "X_UP", X_DN = P + "X_DN", D_L = P + "D_L", D_F = P + "D_F", D_R = P + "D_R";
+            DROP = P + "DROP", D_L = P + "D_L", D_F = P + "D_F", D_R = P + "D_R",
+            C_Y = P + "C_Y", C_N = P + "C_N", G_ = P + "G_";
 
     private static final int WHITE = 0xFFFFFFFF, GREY = 0xFF7F9C8B, INK = 0xFF12301F;
 
@@ -40,15 +41,25 @@ public class GolfWidget extends AppWidgetProvider {
             case S_DN: r.score[i] = Math.max(1, r.scoreOf(i) - 1); r.played[i] = true; break;
             case P_UP: r.putts[i] = r.puttsOf(i) + 1; r.played[i] = true; break;
             case P_DN: r.putts[i] = Math.max(0, r.puttsOf(i) - 1); r.played[i] = true; break;
-            // A drop is a penalty shot, so it goes on the score too.
-            case X_UP: r.pen[i]++; r.score[i] = r.scoreOf(i) + 1; r.played[i] = true; break;
-            case X_DN:
-                if (r.pen[i] > 0) { r.pen[i]--; r.score[i] = Math.max(1, r.scoreOf(i) - 1); }
+            // DROP cycles 0-1-2-3-0. A drop is a penalty shot, so the score moves with it.
+            case DROP: {
+                int nw = (r.pen[i] + 1) % 4;
+                r.score[i] = Math.max(1, r.scoreOf(i) + nw - r.pen[i]);
+                r.pen[i] = nw;
                 r.played[i] = true;
                 break;
+            }
+            case C_Y: r.commit[i] = r.commit[i] == 1 ? -1 : 1; r.played[i] = true; break;
+            case C_N: r.commit[i] = r.commit[i] == 0 ? -1 : 0; r.played[i] = true; break;
             case D_L: toggleDrive(r, i, Round.LEFT); break;
             case D_F: toggleDrive(r, i, Round.FAIRWAY); break;
             case D_R: toggleDrive(r, i, Round.RIGHT); break;
+            default:
+                if (a.startsWith(G_)) {
+                    int g = Integer.parseInt(a.substring(G_.length()));
+                    r.green[i] = r.green[i] == g ? Round.UNSET : g;
+                    r.played[i] = true;
+                }
         }
         Round.save(ctx, r);
         draw(ctx);
@@ -82,6 +93,9 @@ public class GolfWidget extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_golf);
 
         v.setTextViewText(R.id.hole, "HOLE " + (i + 1) + " · PAR " + par);
+        String plan = r.planLine(ctx, i);
+        v.setTextViewText(R.id.plan, plan);
+        v.setViewVisibility(R.id.plan, plan.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         String sub = Round.NAMES[r.course];
         if (r.anyPlayed()) {
             sub = r.total() + " (" + Round.toPar(r.total() - r.parPlayed()) + ") thru " + r.playedCount();
@@ -93,14 +107,20 @@ public class GolfWidget extends AppWidgetProvider {
         v.setTextColor(R.id.score, r.scoreSet(i) ? WHITE : GREY);
         v.setTextViewText(R.id.putts, String.valueOf(r.puttsOf(i)));
         v.setTextColor(R.id.putts, r.puttsSet(i) ? WHITE : GREY);
-        v.setTextViewText(R.id.pen, String.valueOf(r.pen[i]));
-        v.setTextColor(R.id.pen, r.pen[i] > 0 ? WHITE : GREY);
+        v.setTextViewText(R.id.drop, "DROP " + r.pen[i]);
 
-        v.setTextViewText(R.id.lab_drive, par == 3 ? "TEE" : "DRIVE");
-        v.setTextViewText(R.id.drive_f, par == 3 ? "GREEN" : "FWY");
+        // On a par 3 the tee shot is the approach, so the GREEN row covers it.
+        v.setViewVisibility(R.id.row_drive, par == 3 ? android.view.View.GONE : android.view.View.VISIBLE);
         drive(v, R.id.drive_l, r.drive[i] == Round.LEFT);
         drive(v, R.id.drive_f, r.drive[i] == Round.FAIRWAY);
         drive(v, R.id.drive_r, r.drive[i] == Round.RIGHT);
+        drive(v, R.id.com_y, r.commit[i] == 1);
+        drive(v, R.id.com_n, r.commit[i] == 0);
+        int[] gids = {R.id.g_hit, R.id.g_short, R.id.g_long, R.id.g_left, R.id.g_right};
+        for (int g = 0; g < gids.length; g++) {
+            drive(v, gids[g], r.green[i] == g);
+            v.setOnClickPendingIntent(gids[g], act(ctx, G_ + g, 30 + g));
+        }
 
         v.setOnClickPendingIntent(R.id.prev, act(ctx, PREV, 1));
         v.setOnClickPendingIntent(R.id.next_top, act(ctx, SKIP, 2));
@@ -108,8 +128,9 @@ public class GolfWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.score_dn, act(ctx, S_DN, 4));
         v.setOnClickPendingIntent(R.id.putts_up, act(ctx, P_UP, 5));
         v.setOnClickPendingIntent(R.id.putts_dn, act(ctx, P_DN, 6));
-        v.setOnClickPendingIntent(R.id.pen_up, act(ctx, X_UP, 7));
-        v.setOnClickPendingIntent(R.id.pen_dn, act(ctx, X_DN, 8));
+        v.setOnClickPendingIntent(R.id.drop, act(ctx, DROP, 7));
+        v.setOnClickPendingIntent(R.id.com_y, act(ctx, C_Y, 13));
+        v.setOnClickPendingIntent(R.id.com_n, act(ctx, C_N, 14));
         v.setOnClickPendingIntent(R.id.drive_l, act(ctx, D_L, 9));
         v.setOnClickPendingIntent(R.id.drive_f, act(ctx, D_F, 10));
         v.setOnClickPendingIntent(R.id.drive_r, act(ctx, D_R, 11));

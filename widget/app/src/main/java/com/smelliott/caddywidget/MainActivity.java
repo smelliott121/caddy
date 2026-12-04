@@ -46,18 +46,21 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(0, dp(14), 0, dp(6));
-        card.addView(row(true, "Hole", "Par", "Score", "Putts", "Drive", "Drops", "GIR"));
-        int fir = 0, nf = 0, gir = 0, putts = 0, pen = 0, left = 0, right = 0;
+        card.addView(row(true, "Hole", "Par", "Score", "Putts", "Drive", "Green", "Com", "Drop"));
+        int fir = 0, nf = 0, gir = 0, putts = 0, pen = 0, left = 0, right = 0, cm = 0, mk = 0;
         for (int i = 0; i < r.holes(); i++) {
             if (!r.played[i]) {
-                card.addView(row(false, String.valueOf(i + 1), String.valueOf(r.par(i)), "–", "", "", "", ""));
+                card.addView(row(false, String.valueOf(i + 1), String.valueOf(r.par(i)), "–", "", "", "", "", ""));
                 continue;
             }
             String d = r.drive[i] == Round.LEFT ? "Left" : r.drive[i] == Round.RIGHT ? "Right"
-                    : r.drive[i] == Round.FAIRWAY ? (r.par(i) == 3 ? "Green" : "Fwy") : "";
+                    : r.drive[i] == Round.FAIRWAY ? "Fwy" : "";
+            String[] gn = {"✓", "Short", "Long", "Left", "Right"};
+            String g = r.green[i] != Round.UNSET ? gn[r.green[i]] : (r.gir(i) ? "✓" : "");
             card.addView(row(false, String.valueOf(i + 1), String.valueOf(r.par(i)), String.valueOf(r.scoreOf(i)),
-                    String.valueOf(r.puttsOf(i)), d, r.pen[i] > 0 ? String.valueOf(r.pen[i]) : "",
-                    r.gir(i) ? "✓" : ""));
+                    String.valueOf(r.puttsOf(i)), d, g, r.commit[i] == 1 ? "✓" : r.commit[i] == 0 ? "✗" : "",
+                    r.pen[i] > 0 ? String.valueOf(r.pen[i]) : ""));
+            if (r.commit[i] >= 0) { mk++; if (r.commit[i] == 1) cm++; }
             if (r.par(i) >= 4 && r.drive[i] != Round.UNSET) { nf++; if (r.drive[i] == Round.FAIRWAY) fir++; }
             if (r.drive[i] == Round.LEFT) left++;
             if (r.drive[i] == Round.RIGHT) right++;
@@ -70,7 +73,8 @@ public class MainActivity extends Activity {
         if (r.anyPlayed()) {
             String s = (nf > 0 ? "Fairways " + fir + "/" + nf + " · " : "") + "Greens " + gir + "/" + r.playedCount()
                     + " · Putts " + putts + (pen > 0 ? " · Drops " + pen : "")
-                    + (left + right > 0 ? "\nMissed off the tee: " + left + " left, " + right + " right" : "");
+                    + (left + right > 0 ? "\nMissed off the tee: " + left + " left, " + right + " right" : "")
+                    + (mk > 0 ? "\nCommitted on " + cm + " of " + mk + " holes" : "");
             root.addView(text(s, 15, WHITE, false));
         }
 
@@ -92,9 +96,11 @@ public class MainActivity extends Activity {
             root.addView(nb);
         }
 
-        root.addView(text("On each hole: tap where the drive went, fix the score and putts if they weren't par and two, "
-                + "then NEXT HOLE. Untouched numbers (grey) count as par and 2 putts. DROPS adds the penalty shot to your score. "
-                + "GIR is worked out from score and putts. On the last hole the button sends the round to Caddy.", 13, SOFT, false));
+        root.addView(text("On each hole: tap where the drive went, whether you committed to the swing, and where the approach finished "
+                + "(✓ on the green, or the side it missed). Fix score and putts if they weren't par and two, then NEXT HOLE. "
+                + "Grey numbers count as par and 2 putts. DROP adds the penalty shot to your score. "
+                + "In Caddy, tap \"Send plan to widget\" before you play to get the tee club and aim on each hole. "
+                + "On the last hole the button sends the round to Caddy.", 13, SOFT, false));
     }
 
     private void start(int course) {
@@ -107,9 +113,9 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setPadding(0, dp(3), 0, dp(3));
-        float[] w = {1f, 1f, 1.2f, 1.2f, 1.4f, 1.2f, 1f};
+        float[] w = {0.9f, 0.8f, 1.1f, 1.1f, 1.1f, 1.3f, 0.9f, 0.9f};
         for (int k = 0; k < cells.length; k++) {
-            TextView t = text(cells[k], 14, head ? SOFT : WHITE, head);
+            TextView t = text(cells[k], 12, head ? SOFT : WHITE, head);
             t.setGravity(Gravity.CENTER);
             l.addView(t, new LinearLayout.LayoutParams(0, -2, w[k]));
         }

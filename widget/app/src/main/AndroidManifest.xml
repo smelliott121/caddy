@@ -25,6 +25,21 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Caddy's "Send plan to widget" button opens caddystats://plan?d=... -->
+        <activity
+            android:name=".PlanActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="caddystats" android:host="plan" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".GolfWidget"
             android:exported="true"

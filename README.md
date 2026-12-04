@@ -11,8 +11,12 @@ A phone golf caddy for Jersey courses (Les Mielles, Wheatlands).
 Live app: https://smelliott121.github.io/caddy/ (the previous version is at `classic.html`).
 
 ## Caddy Stats widget (cover screen)
-A small Android widget in `widget/` for tapping in each hole on the Flip cover screen: score, where the drive went, putts and drops (GIR is worked out).
-On the last hole, **Send to Caddy** opens this app and saves the round with your fairways, greens and putts against Caddy's targets.
+A small Android widget in `widget/` for tapping in each hole on the Flip cover screen: score, drive (left/fairway/right),
+whether you committed to the swing, where the approach finished (on the green, short, long, left, right), putts and drops.
+
+- Before the round, **Send plan to widget** in Caddy puts each hole's tee club, aim and plays-like yardage on the widget.
+- On the last hole, **Send to Caddy** saves the round with fairways, greens, putts, up and downs and three-putts against Caddy's targets,
+  three takeaways, and a trend over your last 10 widget rounds.
 
 Install: open the **Releases** page, download `CaddyStats.apk` from the "widget" release, install it, then add **Caddy Stats (cover screen)** in Settings → Cover screen → Widgets.
 
