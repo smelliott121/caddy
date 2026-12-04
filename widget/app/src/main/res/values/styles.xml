@@ -40,7 +40,7 @@
         <item name="android:orientation">horizontal</item>
     </style>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF12301F</item>
+        <item name="android:windowBackground">#FF0C2216</item>
         <item name="android:colorAccent">#E8C547</item>
     </style>
 </resources>
