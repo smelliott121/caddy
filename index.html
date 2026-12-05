@@ -227,6 +227,8 @@ const HOLE = ([n, par, si, y, yy, elev, bias, note, shot]) => ({n, par, si, y, y
 // Les Mielles blue tees (winter), from the club's card. Men keep the white/yellow par 70 and stroke index.
 const BLUE_YDS = [344,451,218,291,267,151,358,147,288,126,280,315,122,386,246,265,112,209];
 const TEE_NAMES = {white: "White", yellow: "Yellow", blue: "Blue"};
+// Sam's own tee clubs off the blues (round of 5 Dec 2026). Caddy plans the rest of each hole from these.
+const BLUE_TEE_CLUBS = ["Dr","Dr","3w","5w","7i","8i","Dr","8i","5i","PW","4h","6i","PW","5w","7i","6i","GW","5w"];
 const COURSES = {
   mielles: {
     name: "Les Mielles", short: "Les Mielles", loops: 1, lat: 49.215, lon: -2.225,
@@ -305,8 +307,9 @@ function plan(s, h){
   const dr = all.find(c => c.name === "Dr") || all[all.length - 1];
   const shots = [];
   let approach;
+  const pref = h.tc && h.tc[s.teeBox] ? all.find(c => c.name === h.tc[s.teeBox]) : null;
   if (h.par === 3){
-    const c = nearest(deck, need);
+    const c = pref || nearest(deck, need);
     shots.push({c, to: need, why: "to the green"});
     approach = need;
   } else {
@@ -317,6 +320,7 @@ function plan(s, h){
       const alt = deck.filter(c => c.typical >= 180).map(c => ({c, r: need - c.typical})).filter(o => o.r >= 75 && o.r <= 140);
       if (alt.length){ const o = alt.reduce((a, b) => Math.abs(a.r - 110) < Math.abs(b.r - 110) ? a : b); tee = o.c; rem = o.r; why = "leaves a full wedge, not an awkward half shot"; }
     }
+    if (pref){ tee = pref; rem = need - pref.typical; why = rem <= 12 ? "your club: green is in range" : "your usual club off these tees"; }
     shots.push({c: tee, to: Math.min(need, tee.typical), why: why || "off the tee", tee: true});
     if (rem > 12){
       const fw = deck[deck.length - 1], wedge = (all.find(c => c.name === "GW") || deck[2]).typical;
@@ -452,6 +456,7 @@ function load(){
   out.holes = Object.assign(clone(DEFAULTS.holes), saved.holes || {});
   for (const k of Object.keys(COURSES)) if (!Array.isArray(out.holes[k]) || out.holes[k].length !== COURSES[k].holes.length) out.holes[k] = clone(COURSES[k].holes);
   out.holes.mielles.forEach((h, i) => { if (!h.yb) h.yb = BLUE_YDS[i]; });
+  if (!out.blueTcSeeded){ out.holes.mielles.forEach((h, i) => { h.tc = Object.assign({blue: BLUE_TEE_CLUBS[i]}, h.tc || {}); }); out.blueTcSeeded = true; }
   if (!COURSES[out.course]) out.course = "mielles";
   if (!Array.isArray(out.clubs) || !out.clubs.length) out.clubs = clone(DEFAULTS.clubs);
   if (!Array.isArray(out.log)) out.log = [];
@@ -623,6 +628,8 @@ function renderHoles(){
             <input type="number" id="yds-${i}" data-i="${i}" data-f="y" value="${p.y}" step="1" inputmode="numeric"></div>
           <div><label class="lab" for="par-${i}">Par</label>
             <select id="par-${i}" data-i="${i}" data-f="par">${[3,4,5].map(v => `<option ${h.par === v ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+          <div class="wide"><label class="lab" for="tc-${i}">My tee club off the ${(TEE_NAMES[s.teeBox] || "White").toLowerCase()} tees</label>
+            <select id="tc-${i}" data-i="${i}" data-f="tc"><option value="">Caddy decides</option>${s.clubs.map(([n]) => `<option ${h.tc && h.tc[s.teeBox] === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
           <div class="wide"><label class="lab" for="shot-${i}">My own shot (replaces the club call)</label>
             <input type="text" id="shot-${i}" data-i="${i}" data-f="shot" value="${esc(h.shot || "")}" maxlength="14"></div>
           <div class="wide"><label class="lab" for="note-${i}">Trouble and safe miss</label>
@@ -968,6 +975,7 @@ document.addEventListener("change", e => {
     else if (f === "note" || f === "shot") h[f] = t.value.trim();
     else if (f === "y"){ if (+t.value > 0){ if (s.teeBox === "yellow" && h.yy) h.yy = +t.value; else if (s.teeBox === "blue" && h.yb) h.yb = +t.value; else h.y = +t.value; } }
     else if (f === "par") h.par = +t.value;
+    else if (f === "tc"){ h.tc = Object.assign({}, h.tc || {}); if (t.value) h.tc[s.teeBox] = t.value; else delete h.tc[s.teeBox]; }
     else if (f === "score"){ const v = parseInt(t.value, 10); h.score = v > 0 ? v : null; }
     else { h.elev = +t.value || 0; h.elevUser = true; } }
   else return;
