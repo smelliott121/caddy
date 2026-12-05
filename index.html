@@ -590,6 +590,7 @@ function renderHoles(){
       <div class="sub">${windText(p.w)}</div>
       ${A ? `<div class="best">Best aim for the shot in: <b>${aimSpot(A)}</b>. Expected <b>${A.E.toFixed(2)}</b> strokes from there, ${A.flag - A.E >= 0.01 ? `${(A.flag - A.E).toFixed(2)} better than firing at the middle` : "same as aiming at the middle"}.${A.trouble ? ` Map shows ${esc(A.trouble)}.` : ""}</div>` : ""}
       ${fl > 15 && !h.shot ? '<div class="sub warn">A flushed one goes long. Long is the miss to avoid.</div>' : ""}
+      ${holeRecord(s.course, s.teeBox, i)}
       ${h.note ? `<div class="note">${esc(h.note)}</div>` : ""}
       <div class="score"><label class="lab" for="score-${i}">Your score${h.track && h.track.length ? " (from tracked shots)" : ""}</label><input type="number" id="score-${i}" data-i="${i}" data-f="score" value="${h.score || ""}" min="1" max="15" inputmode="numeric"></div>
       <div class="row"><button type="button" class="btn" data-map="${i}">Map and GPS</button></div>
@@ -682,6 +683,32 @@ function renderRound(){
 function roundLine(x){
   const C = COURSES[x.course], nm = x.name + (C && C.rating && x.tee && !x.name.includes("(") ? ` (${x.tee})` : "");
   return `<b>${esc(x.date)}</b> · ${esc(nm)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null && x.diff !== undefined ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts${x.stats.scrOf ? ` · up and down ${x.stats.scr}/${x.stats.scrOf}` : ""}` : ""}`;
+}
+// Your record on a hole from saved rounds on the same course and tees: average, best, usual miss, by tee club.
+function holeRecord(course, tee, i){
+  const C = COURSES[course], L = C.holes.length, rows = [];
+  for (const x of s.rounds){
+    if (x.course !== course || (C.rating && (x.tee || "white") !== tee) || !Array.isArray(x.scores)) continue;
+    x.scores.forEach((sc, k) => {
+      if (k % L !== i || !(sc > 0)) return;
+      const d = Array.isArray(x.holes) ? x.holes.find(h => h.n === k + 1) : null;
+      rows.push({sc, d});
+    });
+  }
+  if (!rows.length) return "";
+  const par = C.holes[i].par, n = rows.length, avg = rows.reduce((t, r) => t + r.sc, 0) / n, best = Math.min(...rows.map(r => r.sc));
+  const teeName = C.rating ? ` off the ${(TEE_NAMES[tee] || "").toLowerCase()}s` : "";
+  let txt = `Your record here${teeName}: ${n === 1 ? `played once, ${rows[0].sc}` : `${n} times, average ${avg.toFixed(2)} (${avg - par >= 0 ? "+" : "−"}${Math.abs(avg - par).toFixed(2)}), best ${best}`}.`;
+  const det = rows.filter(r => r.d);
+  const miss = {S: "short", Lo: "long", L: "left", R: "right"}, mc = {};
+  for (const r of det) if (miss[r.d.g]) mc[r.d.g] = (mc[r.d.g] || 0) + 1;
+  const top = Object.entries(mc).sort((a, b) => b[1] - a[1])[0];
+  if (top && top[1] >= 2) txt += ` Green missed ${miss[top[0]]} ${top[1]} of ${det.length} times.`;
+  const byClub = {};
+  for (const r of det) if (r.d.club){ (byClub[r.d.club] = byClub[r.d.club] || []).push(r.sc); }
+  const clubs = Object.entries(byClub);
+  if (clubs.length >= 2) txt += " Off the tee: " + clubs.map(([c, a]) => `${c} ${(a.reduce((t, v) => t + v, 0) / a.length).toFixed(1)} (${a.length})`).join(", ") + ".";
+  return `<div class="sub">${esc(txt)}</div>`;
 }
 // Extra scorecard rows for rounds from the widget: putts, first putt, drive, green, committed.
 function detailRows(idx, hd){
@@ -843,7 +870,8 @@ function importWidgetRound(){
   const n = C.holes.length * C.loops, tee = TEE_NAMES[o.tee] ? o.tee : "";
   const hs = o.h.filter(x => Array.isArray(x) && x[0] >= 1 && x[0] <= n && x[1] > 0).map(([no, sc, pt, pen, d, g, c, fp]) => {
     const h = C.holes[(no - 1) % C.holes.length];
-    return {n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || "", g: g || "", c: c === 1 || c === 0 ? c : null, fp: FP_FT[fp] ? fp : ""};
+    const mine = s.holes[o.c] && s.holes[o.c][(no - 1) % C.holes.length], club = mine && mine.tc ? mine.tc[tee || s.teeBox] || "" : "";
+    return {club, n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || "", g: g || "", c: c === 1 || c === 0 ? c : null, fp: FP_FT[fp] ? fp : ""};
   });
   if (!hs.length) return false;
   const total = hs.reduce((t, h) => t + h.score, 0), par = hs.reduce((t, h) => t + h.par, 0);
