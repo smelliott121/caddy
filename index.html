@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caddy</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d1712">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -98,6 +101,7 @@ svg.dial{width:56px;height:56px;display:block}
 .takeaways{margin:6px 0 0 18px;padding:0}.takeaways li{margin:3px 0}
 .rounds{display:flex;flex-direction:column;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
 .rounds > div, .rounds .rnd{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
+.appbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--soft)}
 .rnd summary{cursor:pointer;list-style:none}.rnd summary::-webkit-details-marker{display:none}
 .rnd summary::after{content:" ▸";color:var(--soft)}.rnd[open] summary::after{content:" ▾"}
 .rnd[open] > :not(summary){margin-top:8px}
@@ -129,6 +133,7 @@ svg.dial{width:56px;height:56px;display:block}
     <div class="seg" id="courses" role="group" aria-label="Course"></div>
     <h1 id="cname" style="margin-top:14px"></h1>
     <div class="meta" id="cmeta"></div>
+    <div class="appbar" id="appbar" hidden><span id="appmsg"></span><button type="button" class="btn" id="installApp" hidden>Install Caddy</button></div>
   </header>
 
   <div class="thesis"><b id="pct">+0%</b><span id="pctText"></span></div>
@@ -982,6 +987,25 @@ document.addEventListener("change", e => {
   save(); render();
 });
 
+// ---------- Offline and install: Caddy opens with no signal once it has been opened online once.
+let installEvt = null;
+function appBar(){
+  const off = !navigator.onLine, msg = off ? "Offline: using the conditions and course data Caddy last saved." : "";
+  $("appmsg").textContent = msg;
+  $("installApp").hidden = !installEvt;
+  $("appbar").hidden = !msg && !installEvt;
+}
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; appBar(); });
+window.addEventListener("appinstalled", () => { installEvt = null; appBar(); });
+window.addEventListener("online", () => { appBar(); liveForecast(); });
+window.addEventListener("offline", appBar);
+document.addEventListener("click", e => {
+  if (e.target.id !== "installApp" || !installEvt) return;
+  installEvt.prompt();
+  installEvt.userChoice.finally(() => { installEvt = null; appBar(); });
+});
+
 // Live forecast: only works where the page may call outside services (for example on GitHub Pages).
 async function liveForecast(){
   try {
@@ -1203,6 +1227,7 @@ function start(){
   for (const c of Object.keys(COURSES)) loadOsmCache(c);
   const imported = importWidgetRound();
   render(); renderBag(); liveForecast();
+  appBar();
   if (imported) document.querySelector('section[aria-label="Round"]')?.scrollIntoView({behavior: "smooth"});
 }
 window.addEventListener("hashchange", () => { if (importWidgetRound()){ render(); document.querySelector('section[aria-label="Round"]')?.scrollIntoView({behavior: "smooth"}); } });

@@ -1,0 +1,14 @@
+{
+  "name": "Caddy",
+  "short_name": "Caddy",
+  "description": "Sam's golf caddy: course plan from your yardages and the weather, and rounds from the Caddy Stats widget.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d1712",
+  "theme_color": "#0d1712",
+  "icons": [
+    {"src": "icons/caddy-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/caddy-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
