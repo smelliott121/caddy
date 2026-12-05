@@ -134,6 +134,16 @@ final class Round {
         prefs(c).edit().putString("plan", json).commit();
     }
 
+    /** The tees on the last plan Caddy sent for this course, or "". */
+    static String planTee(Context c, int course) {
+        try {
+            JSONObject o = new JSONObject(prefs(c).getString("plan", "{}"));
+            return KEYS[course].equals(o.optString("c")) ? o.optString("tee", "") : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /** Caddy's tee club, aim and plays-like for hole i of this round, or "" if there's no plan for this course. */
     String planLine(Context c, int i) {
         try {

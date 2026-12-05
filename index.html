@@ -97,7 +97,15 @@ svg.dial{width:56px;height:56px;display:block}
 .sgp{color:var(--green);font-weight:700}.sgn{color:var(--flag);font-weight:700}
 .takeaways{margin:6px 0 0 18px;padding:0}.takeaways li{margin:3px 0}
 .rounds{display:flex;flex-direction:column;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
-.rounds div{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
+.rounds > div, .rounds .rnd{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
+.rnd summary{cursor:pointer;list-style:none}.rnd summary::-webkit-details-marker{display:none}
+.rnd summary::after{content:" ▸";color:var(--soft)}.rnd[open] summary::after{content:" ▾"}
+.rnd[open] > :not(summary){margin-top:8px}
+.rcard{width:100%;border-collapse:collapse;font-size:12px;text-align:center;margin-top:8px}
+.rcard th,.rcard td{padding:3px 1px;border-bottom:1px solid var(--rule)}.rcard th{font-weight:500;opacity:.7}
+.rcard td:first-child,.rcard th:first-child{text-align:left;opacity:.7}
+.rcard .bird{color:var(--green);font-weight:700}.rcard .bog{color:var(--sand)}.rcard .dbl{color:var(--flag);font-weight:700}
+.rtee{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .sgbars{display:grid;grid-template-columns:96px 1fr 48px;gap:4px 8px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
 .sgbars i{display:block;height:10px;border-radius:3px}
 #mapWrap{position:fixed;inset:0;z-index:50;background:var(--paper);display:none;flex-direction:column}
@@ -657,7 +665,52 @@ function renderRound(){
   $("hcpbox").innerHTML = W.index !== null ? `WHS index from your ${W.n} rated Caddy rounds: <b>${W.index.toFixed(1)}</b> (OGA's WHS maths). <button type="button" class="btn" id="useIdx" style="margin-left:6px">Use it</button>`
     : `A WHS index appears here after 3 finished rounds on a rated course (you have ${W.n}).`;
   const tr = trendText();
-  $("rounds").innerHTML = (tr ? `<div class="sub">${esc(tr)}</div>` : "") + s.rounds.slice().reverse().slice(0, 10).map(x => `<div><b>${esc(x.date)}</b> · ${esc(x.name)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts${x.stats.scrOf ? ` · up and down ${x.stats.scr}/${x.stats.scrOf}` : ""}` : ""}</div>`).join("");
+  $("rounds").innerHTML = (tr ? `<div class="sub">${esc(tr)}</div>` : "") + s.rounds.slice().reverse().slice(0, 10).map(roundCard).join("");
+}
+function roundLine(x){
+  const C = COURSES[x.course], nm = x.name + (C && C.rating && x.tee && !x.name.includes("(") ? ` (${x.tee})` : "");
+  return `<b>${esc(x.date)}</b> · ${esc(nm)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null && x.diff !== undefined ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts${x.stats.scrOf ? ` · up and down ${x.stats.scr}/${x.stats.scrOf}` : ""}` : ""}`;
+}
+// Tap a saved round to see the tees, hole by hole scores, stats and Caddy's takeaways. Tees can be corrected here.
+function roundCard(x){
+  const C = COURSES[x.course], st = x.stats, id = x.id || x.date;
+  let body = "";
+  if (C){
+    const n = (x.scores || []).length, rows = [];
+    for (let a = 0; a < n; a += 9){
+      const idx = [...Array(Math.min(9, n - a)).keys()].map(k => a + k);
+      const par = k => C.holes[k % C.holes.length].par;
+      rows.push(`<table class="rcard"><tr><th>Hole</th>${idx.map(k => `<th>${k + 1}</th>`).join("")}<th>${a ? "In" : "Out"}</th></tr>
+        <tr><td>Par</td>${idx.map(k => `<td>${par(k)}</td>`).join("")}<td>${idx.reduce((t, k) => t + par(k), 0)}</td></tr>
+        <tr><td>Score</td>${idx.map(k => { const d = x.scores[k] - par(k); return `<td class="${d < 0 ? "bird" : d === 1 ? "bog" : d > 1 ? "dbl" : ""}">${x.scores[k]}</td>`; }).join("")}<td><b>${idx.reduce((t, k) => t + x.scores[k], 0)}</b></td></tr></table>`);
+    }
+    body += rows.join("");
+  }
+  if (C && C.rating) body += `<div class="rtee"><label class="lab" for="rtee-${id}">Tees</label><select id="rtee-${id}" data-rtee="${id}">${Object.entries(TEE_NAMES).map(([k, v]) => `<option value="${k}" ${x.tee === k ? "selected" : ""}>${v}${k === "blue" ? " (winter)" : ""}</option>`).join("")}</select>
+    <span class="fine">${x.diff !== null && x.diff !== undefined ? "Counts for your index." : x.tee === "blue" ? "No men's rating for the blues, so this round doesn't count for your index." : "No differential."}</span></div>`;
+  if (st){
+    const parts = [`Fairways ${st.nf ? `${st.fir}/${st.nf}` : "–"}`, `greens ${st.gir}/${st.n}`, `${st.putts} putts`];
+    if (st.scrOf) parts.push(`up and down ${st.scr}/${st.scrOf}`);
+    if (st.three !== undefined) parts.push(`${st.three} three-putt${st.three === 1 ? "" : "s"}`);
+    if (st.pen) parts.push(`${st.pen} drop${st.pen > 1 ? "s" : ""}`);
+    if (st.com && st.unc && st.com.n + st.unc.n) parts.push(`committed on ${st.com.n} of ${st.com.n + st.unc.n}`);
+    body += `<div class="sub">${esc(parts.join(", "))}.${st.left + st.right ? ` Off the tee ${st.left} left, ${st.right} right.` : ""}</div>`;
+  }
+  if (x.takeaways && x.takeaways.length) body += `<div class="lab">Caddy's takeaways</div><ul class="takeaways">${x.takeaways.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
+  return `<details class="rnd" data-key="r${id}" ${open.has("r" + id) ? "open" : ""}><summary>${roundLine(x)}</summary>${body || '<div class="fine">No more detail saved for this round.</div>'}</details>`;
+}
+function setRoundTee(id, tee){
+  const x = s.rounds.find(r => String(r.id || r.date) === String(id)), C = x && COURSES[x.course];
+  if (!C) return;
+  x.tee = tee;
+  const n = (x.scores || []).length, full = n === C.holes.length * C.loops, R = full && C.rating && C.rating[tee];
+  x.name = C.name + (C.rating ? ` (${tee})` : "") + (full ? "" : ` (${n} holes)`);
+  x.adj = null; x.diff = null;
+  if (R){
+    x.adj = OGA.adjustedScore(x.scores.map((sc, k) => { const h = C.holes[k % C.holes.length]; return {score: sc, par: h.par, strokeIndex: h.si}; }), s.hcp, {courseRating: R[0], slopeRating: R[1]});
+    x.diff = OGA.calculateDifferential(x.adj, R[0], R[1]);
+  }
+  save(); render();
 }
 function finishRound(){
   const C = COURSES[s.course], hs = H();
@@ -763,7 +816,7 @@ function importWidgetRound(){
   const tk = takeaways(st, t, full);
   s.rounds.push({id: o.id, date: new Date(o.id || Date.now()).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}), course: o.c,
     name: C.name + (tee ? ` (${tee})` : "") + (full ? "" : ` (${hs.length} holes)`), tee: tee || s.teeBox, total, par, adj, diff, sg: null,
-    scores: hs.map(h => h.score), stats: st, takeaways: tk, src: "widget"});
+    scores: hs.map(h => h.score), holes: hs, stats: st, takeaways: tk, src: "widget"});
   save();
   const vs = (got, want, better) => full ? ` (target ${want}${got === want ? ", bang on" : (better ? got > want : got < want) ? ", beat it" : ""})` : "";
   const parts = [];
@@ -877,6 +930,7 @@ document.addEventListener("change", e => {
   else if (t.id === "strike") s.strike = +t.value;
   else if (t.id === "soft") s.soft = +t.value;
   else if (t.id === "teeBox") s.teeBox = t.value;
+  else if (t.dataset.rtee !== undefined){ setRoundTee(t.dataset.rtee, t.value); return; }
   else if (t.id === "hcp"){ const v = parseFloat(t.value); if (!isNaN(v)) s.hcp = v; }
   else if (t.dataset.pick !== undefined){ const i = +t.dataset.pick; pick[i] = Object.assign(pick[i] || {}, {c: t.value}); return; }
   else if (t.dataset.c !== undefined){ const v = +t.value; if (v > 0) s.clubs[+t.dataset.c][1] = v; s.clubs.sort((a, b) => a[1] - b[1]); renderBag(); }

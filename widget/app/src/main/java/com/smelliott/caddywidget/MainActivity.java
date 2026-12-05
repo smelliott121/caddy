@@ -151,7 +151,9 @@ public class MainActivity extends Activity {
     }
 
     private void start(int course) {
-        Round.save(this, Round.fresh(course));
+        Round fresh = Round.fresh(course);
+        fresh.tee = Round.planTee(this, course);  // starting a new round mustn't lose the plan's tees
+        Round.save(this, fresh);
         GolfWidget.draw(this);
         build();
     }
