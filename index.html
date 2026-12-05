@@ -671,18 +671,30 @@ function roundLine(x){
   const C = COURSES[x.course], nm = x.name + (C && C.rating && x.tee && !x.name.includes("(") ? ` (${x.tee})` : "");
   return `<b>${esc(x.date)}</b> · ${esc(nm)} · ${x.total} (${x.total === x.par ? "level" : sg(x.total - x.par)})${x.diff !== null && x.diff !== undefined ? ` · differential ${x.diff.toFixed(1)}` : ""}${x.sg ? ` · strokes gained ${x.sg.total >= 0 ? "+" : "−"}${Math.abs(x.sg.total).toFixed(1)}` : ""}${x.stats ? ` · ${x.stats.nf ? `FIR ${x.stats.fir}/${x.stats.nf} · ` : ""}GIR ${x.stats.gir} · ${x.stats.putts} putts${x.stats.scrOf ? ` · up and down ${x.stats.scr}/${x.stats.scrOf}` : ""}` : ""}`;
 }
+// Extra scorecard rows for rounds from the widget: putts, first putt, drive, green, committed.
+function detailRows(idx, hd){
+  const cell = (k, f) => `<td>${hd[k] ? f(hd[k]) : ""}</td>`;
+  const dr = {F: "●", L: "◀", R: "▶"}, gr = {H: "●", S: "S", Lo: "Lg", L: "◀", R: "▶"}, fp = {T: "tap", "10": "<10", "30": "<30", L: "30+"};
+  return `<tr><td>Putts</td>${idx.map(k => cell(k, h => h.putts)).join("")}<td>${idx.reduce((t, k) => t + (hd[k] ? hd[k].putts : 0), 0)}</td></tr>
+    <tr><td>1st putt</td>${idx.map(k => cell(k, h => fp[h.fp] || "")).join("")}<td></td></tr>
+    <tr><td>Drive</td>${idx.map(k => cell(k, h => dr[h.d] || "")).join("")}<td></td></tr>
+    <tr><td>Green</td>${idx.map(k => cell(k, h => h.g ? gr[h.g] : (h.score - h.putts <= h.par - 2 ? "●" : ""))).join("")}<td></td></tr>
+    <tr><td>Commit</td>${idx.map(k => cell(k, h => h.c === 1 ? "✓" : h.c === 0 ? "✗" : "")).join("")}<td></td></tr>`;
+}
 // Tap a saved round to see the tees, hole by hole scores, stats and Caddy's takeaways. Tees can be corrected here.
 function roundCard(x){
   const C = COURSES[x.course], st = x.stats, id = x.id || x.date;
   let body = "";
   if (C){
     const n = (x.scores || []).length, rows = [];
+    const hd = Array.isArray(x.holes) && x.holes.length ? Object.fromEntries(x.holes.map(h => [h.n - 1, h])) : null;
     for (let a = 0; a < n; a += 9){
       const idx = [...Array(Math.min(9, n - a)).keys()].map(k => a + k);
       const par = k => C.holes[k % C.holes.length].par;
       rows.push(`<table class="rcard"><tr><th>Hole</th>${idx.map(k => `<th>${k + 1}</th>`).join("")}<th>${a ? "In" : "Out"}</th></tr>
         <tr><td>Par</td>${idx.map(k => `<td>${par(k)}</td>`).join("")}<td>${idx.reduce((t, k) => t + par(k), 0)}</td></tr>
-        <tr><td>Score</td>${idx.map(k => { const d = x.scores[k] - par(k); return `<td class="${d < 0 ? "bird" : d === 1 ? "bog" : d > 1 ? "dbl" : ""}">${x.scores[k]}</td>`; }).join("")}<td><b>${idx.reduce((t, k) => t + x.scores[k], 0)}</b></td></tr></table>`);
+        <tr><td>Score</td>${idx.map(k => { const d = x.scores[k] - par(k); return `<td class="${d < 0 ? "bird" : d === 1 ? "bog" : d > 1 ? "dbl" : ""}">${x.scores[k]}</td>`; }).join("")}<td><b>${idx.reduce((t, k) => t + x.scores[k], 0)}</b></td></tr>
+        ${hd ? detailRows(idx, hd) : ""}</table>`);
     }
     body += rows.join("");
   }
@@ -694,6 +706,7 @@ function roundCard(x){
     if (st.three !== undefined) parts.push(`${st.three} three-putt${st.three === 1 ? "" : "s"}`);
     if (st.pen) parts.push(`${st.pen} drop${st.pen > 1 ? "s" : ""}`);
     if (st.com && st.unc && st.com.n + st.unc.n) parts.push(`committed on ${st.com.n} of ${st.com.n + st.unc.n}`);
+    if (st.fpOf) parts.push(`inside 10ft on ${st.in10} of ${st.fpOf} greens`);
     body += `<div class="sub">${esc(parts.join(", "))}.${st.left + st.right ? ` Off the tee ${st.left} left, ${st.right} right.` : ""}</div>`;
   }
   if (x.takeaways && x.takeaways.length) body += `<div class="lab">Caddy's takeaways</div><ul class="takeaways">${x.takeaways.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
@@ -734,15 +747,17 @@ function widgetPlanLink(){
     lines.push(`${club} · ${aimText(first.aim)} · plays ${Math.round(p.need)}`);
     pars.push(h.par);
   }
-  const d = JSON.stringify({v: 1, c: s.course, tee: C.rating ? s.teeBox : "", par: pars, h: lines});
+  const d = JSON.stringify({v: 1, c: s.course, tee: C.rating ? s.teeBox : "", ts: Date.now(), par: pars, h: lines});
   return `intent://plan?d=${encodeURIComponent(d)}#Intent;scheme=caddystats;package=com.smelliott.caddywidget;end`;
 }
 
 // A round sent from the Caddy Stats widget arrives as #round={json}: save it and show it against Caddy's targets.
-// Hole rows: [hole, score, putts, drops, drive L/F/R, green H/S/Lo/L/R, committed 1/0/null]
+// Hole rows: [hole, score, putts, drops, drive L/F/R, green H/S/Lo/L/R, committed 1/0/null, first putt T/10/30/L]
+const FP_FT = {T: 2, "10": 6.5, "30": 19, L: 45}, FP_NAME = {T: "tap-in", "10": "<10ft", "30": "10-30ft", L: "30ft+"};
 function roundStats(hs){
   const st = {n: hs.length, fir: 0, nf: 0, gir: 0, putts: 0, pen: 0, left: 0, right: 0, three: 0, scr: 0, scrOf: 0,
-    app: {S: 0, Lo: 0, L: 0, R: 0}, com: {n: 0, toPar: 0, fir: 0, nf: 0}, unc: {n: 0, toPar: 0, fir: 0, nf: 0}};
+    app: {S: 0, Lo: 0, L: 0, R: 0}, com: {n: 0, toPar: 0, fir: 0, nf: 0}, unc: {n: 0, toPar: 0, fir: 0, nf: 0},
+    fpOf: 0, in10: 0, fpN: 0, sgPutt: 0, made10: 0, of10: 0};
   for (const h of hs){
     if (h.par >= 4 && h.d){ st.nf++; if (h.d === "F") st.fir++; }
     if (h.d === "L") st.left++;
@@ -753,6 +768,12 @@ function roundStats(hs){
     if (h.g && st.app[h.g] !== undefined) st.app[h.g]++;
     if (h.putts >= 3) st.three++;
     st.putts += h.putts; st.pen += h.pen;
+    if (h.fp && FP_FT[h.fp] && h.putts > 0){
+      // Putting against a typical player of your handicap from that length.
+      st.fpN++; st.sgPutt += OGA.getExpectedStrokes("putting", undefined, FP_FT[h.fp], s.hcp) - h.putts;
+      if (h.fp === "10"){ st.of10++; if (h.putts === 1) st.made10++; }
+      if (gir){ st.fpOf++; if (h.fp === "T" || h.fp === "10") st.in10++; }
+    }
     if (h.c === 1 || h.c === 0){
       const b = h.c ? st.com : st.unc;
       b.n++; b.toPar += h.score - h.par;
@@ -768,6 +789,7 @@ function takeaways(st, t, full){
     const gaps = [["Putting", st.putts - t.putts], ["Approaches (greens)", (t.gir - st.gir) * 0.6], ["Driving (fairways)", t.nf ? (t.fir - st.fir) * 0.25 : 0]];
     const worst = gaps.reduce((a, b) => b[1] > a[1] ? b : a);
     if (worst[1] >= 0.5) out.push(`${worst[0]} cost you the most against target: about ${worst[1].toFixed(1)} shots.`);
+    else if (worst[1] > 0) out.push("Within half a shot of every target: fairways, greens and putts.");
     else out.push("You hit or beat every target: fairways, greens and putts.");
   }
   const miss = Object.entries(st.app).filter(([, v]) => v > 0), mt = miss.reduce((a, [, v]) => a + v, 0);
@@ -781,8 +803,14 @@ function takeaways(st, t, full){
     out.push(`Committed swings on ${c.n} of ${c.n + u.n} holes. You averaged ${(c.toPar / c.n >= 0 ? "+" : "")}${(c.toPar / c.n).toFixed(2)} to par when committed and ${(u.toPar / u.n >= 0 ? "+" : "")}${(u.toPar / u.n).toFixed(2)} when not`
       + (diff >= 1 ? `. Committing on the other ${u.n} would have been worth about ${Math.round(diff)} shot${Math.round(diff) > 1 ? "s" : ""}.` : ".") + (c.nf && u.nf ? ` Fairways ${c.fir}/${c.nf} committed vs ${u.fir}/${u.nf} not.` : ""));
   } else if (c.n + u.n && !u.n) out.push(`Committed on every hole you marked (${c.n}). Keep doing that.`);
+  if (st.fpOf >= 4) out.push(st.in10 / st.fpOf >= 0.5
+    ? `Approaches were sharp: inside 10ft on ${st.in10} of the ${st.fpOf} greens you hit.`
+    : `Only ${st.in10} of ${st.fpOf} greens were inside 10ft: the next shots to find are closer approaches, not more greens.`);
+  if (st.fpN >= 9){
+    if (Math.abs(st.sgPutt) >= 1) out.push(`Putting ${st.sgPutt >= 0 ? "gained" : "lost"} roughly ${Math.abs(st.sgPutt).toFixed(1)} shots against a typical ${s.hcp}-handicap from the same lengths` + (st.of10 ? `; you holed ${st.made10} of ${st.of10} from inside 10ft.` : "."));
+  }
   if (st.three >= 2) out.push(`${st.three} three-putts: lag the long ones to a tap-in circle.`);
-  return out.slice(0, 3);
+  return out.slice(0, 4);
 }
 function trendText(){
   const R = s.rounds.filter(r => r.stats && r.stats.n >= 9).slice(-10);
@@ -790,7 +818,7 @@ function trendText(){
   const sum = f => R.reduce((a, r) => a + f(r.stats), 0);
   const holes = sum(x => x.n), nf = sum(x => x.nf), scrOf = sum(x => x.scrOf || 0), ci = sum(x => x.com ? x.com.n : 0), ui = sum(x => x.unc ? x.unc.n : 0);
   const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
-  return `Last ${R.length} widget rounds: fairways ${pct(sum(x => x.fir), nf)}, greens ${pct(sum(x => x.gir), holes)}, ${(sum(x => x.putts) / holes * 18).toFixed(1)} putts per 18, scrambling ${pct(sum(x => x.scr || 0), scrOf)}` + (ci + ui ? `, committed on ${pct(ci, ci + ui)} of holes.` : ".");
+  return `Last ${R.length} widget rounds: fairways ${pct(sum(x => x.fir), nf)}, greens ${pct(sum(x => x.gir), holes)}, ${(sum(x => x.putts) / holes * 18).toFixed(1)} putts per 18, scrambling ${pct(sum(x => x.scr || 0), scrOf)}` + (sum(x => x.fpOf || 0) ? `, inside 10ft on ${pct(sum(x => x.in10 || 0), sum(x => x.fpOf || 0))} of greens hit` : "") + (ci + ui ? `, committed on ${pct(ci, ci + ui)} of holes.` : ".");
 }
 function importWidgetRound(){
   const m = location.hash.match(/^#round=(.+)$/);
@@ -801,9 +829,9 @@ function importWidgetRound(){
   if (!C || !Array.isArray(o.h) || !o.h.length) return false;
   if (s.rounds.some(r => r.id === o.id)){ $("finishNote").textContent = "That round from the widget is already saved."; return true; }
   const n = C.holes.length * C.loops, tee = TEE_NAMES[o.tee] ? o.tee : "";
-  const hs = o.h.filter(x => Array.isArray(x) && x[0] >= 1 && x[0] <= n && x[1] > 0).map(([no, sc, pt, pen, d, g, c]) => {
+  const hs = o.h.filter(x => Array.isArray(x) && x[0] >= 1 && x[0] <= n && x[1] > 0).map(([no, sc, pt, pen, d, g, c, fp]) => {
     const h = C.holes[(no - 1) % C.holes.length];
-    return {n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || "", g: g || "", c: c === 1 || c === 0 ? c : null};
+    return {n: no, par: h.par, si: h.si, score: +sc, putts: +pt || 0, pen: +pen || 0, d: d || "", g: g || "", c: c === 1 || c === 0 ? c : null, fp: FP_FT[fp] ? fp : ""};
   });
   if (!hs.length) return false;
   const total = hs.reduce((t, h) => t + h.score, 0), par = hs.reduce((t, h) => t + h.par, 0);
@@ -824,6 +852,7 @@ function importWidgetRound(){
   parts.push(`greens ${st.gir}/${st.n}` + vs(st.gir, t.gir, true));
   parts.push(`${st.putts} putts` + vs(st.putts, t.putts, false));
   if (st.scrOf) parts.push(`up and down ${st.scr}/${st.scrOf}` + (full ? ` (target ${t.ud}/${t.miss})` : ""));
+  if (st.fpOf) parts.push(`inside 10ft on ${st.in10}/${st.fpOf} greens`);
   if (st.three) parts.push(`${st.three} three-putt${st.three > 1 ? "s" : ""}`);
   if (st.pen) parts.push(`${st.pen} drop${st.pen > 1 ? "s" : ""}`);
   const miss = st.left + st.right ? ` Missed off the tee ${st.left} left, ${st.right} right.` : "";

@@ -15,7 +15,7 @@ public class GolfWidget extends AppWidgetProvider {
     static final String PREV = P + "PREV", SKIP = P + "SKIP", NEXT = P + "NEXT",
             S_UP = P + "S_UP", S_DN = P + "S_DN", P_UP = P + "P_UP", P_DN = P + "P_DN",
             DROP = P + "DROP", D_L = P + "D_L", D_F = P + "D_F", D_R = P + "D_R",
-            C_Y = P + "C_Y", C_N = P + "C_N", G_ = P + "G_";
+            C_Y = P + "C_Y", C_N = P + "C_N", G_ = P + "G_", F_ = P + "F_";
 
     private static final int WHITE = 0xFFFFFFFF, GREY = 0xFF7F9C8B, INK = 0xFF12301F;
 
@@ -55,7 +55,11 @@ public class GolfWidget extends AppWidgetProvider {
             case D_F: toggleDrive(r, i, Round.FAIRWAY); break;
             case D_R: toggleDrive(r, i, Round.RIGHT); break;
             default:
-                if (a.startsWith(G_)) {
+                if (a.startsWith(F_)) {
+                    int f = Integer.parseInt(a.substring(F_.length()));
+                    r.first[i] = r.first[i] == f ? Round.UNSET : f;
+                    r.played[i] = true;
+                } else if (a.startsWith(G_)) {
                     int g = Integer.parseInt(a.substring(G_.length()));
                     r.green[i] = r.green[i] == g ? Round.UNSET : g;
                     r.played[i] = true;
@@ -96,7 +100,8 @@ public class GolfWidget extends AppWidgetProvider {
         String plan = r.planLine(ctx, i);
         v.setTextViewText(R.id.plan, plan);
         v.setViewVisibility(R.id.plan, plan.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
-        String sub = Round.NAMES[r.course];
+        String ps = Round.planStatus(ctx, r.course);
+        String sub = ps.isEmpty() ? Round.NAMES[r.course] : ps;
         if (r.anyPlayed()) {
             sub = r.total() + " (" + Round.toPar(r.total() - r.parPlayed()) + ") thru " + r.playedCount();
         }
@@ -116,6 +121,11 @@ public class GolfWidget extends AppWidgetProvider {
         drive(v, R.id.drive_r, r.drive[i] == Round.RIGHT);
         drive(v, R.id.com_y, r.commit[i] == 1);
         drive(v, R.id.com_n, r.commit[i] == 0);
+        int[] fids = {R.id.fp_tap, R.id.fp_10, R.id.fp_30, R.id.fp_long};
+        for (int f = 0; f < fids.length; f++) {
+            drive(v, fids[f], r.first[i] == f);
+            v.setOnClickPendingIntent(fids[f], act(ctx, F_ + f, 40 + f));
+        }
         int[] gids = {R.id.g_hit, R.id.g_short, R.id.g_long, R.id.g_left, R.id.g_right};
         for (int g = 0; g < gids.length; g++) {
             drive(v, gids[g], r.green[i] == g);
