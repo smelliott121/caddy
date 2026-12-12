@@ -1,6 +1,6 @@
 // Caddy offline support. The app itself is cached so it opens with no signal on the course;
 // weather and map data still need a connection, and Caddy falls back to what it last saved.
-const VERSION = "caddy-v1";
+const VERSION = "caddy-v2";
 const SHELL = ["./", "index.html", "oga-core.js", "manifest.webmanifest", "icons/caddy-192.png", "icons/caddy-512.png", "icons/apple-touch-icon.png"];
 const LIBS = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const TILES = /^https:\/\/server\.arcgisonline\.com\//;

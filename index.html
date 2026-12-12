@@ -89,7 +89,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--green);font-weight:700
 .learnlist{display:flex;flex-direction:column;gap:4px;font-size:15px;font-variant-numeric:tabular-nums}
 .fine{font-size:13px;color:var(--soft)}
 svg.dial{width:56px;height:56px;display:block}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .seg button{min-height:44px;border-radius:6px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .best{font-size:15px;border-left:3px solid var(--green);padding-left:8px}
@@ -234,6 +234,8 @@ const BLUE_YDS = [344,451,218,291,267,151,358,147,288,126,280,315,122,386,246,26
 const TEE_NAMES = {white: "White", yellow: "Yellow", blue: "Blue"};
 // Sam's own tee clubs off the blues (round of 5 Dec 2026). Caddy plans the rest of each hole from these.
 const BLUE_TEE_CLUBS = ["Dr","Dr","3w","5w","7i","8i","Dr","8i","5i","PW","4h","6i","PW","5w","7i","6i","GW","5w"];
+// Les Ormes back nine: same holes, different stroke index (from the card).
+const ORMES_BACK_SI = [6,12,14,4,2,18,16,10,8];
 const COURSES = {
   mielles: {
     name: "Les Mielles", short: "Les Mielles", loops: 1, lat: 49.215, lon: -2.225,
@@ -244,6 +246,25 @@ const COURSES = {
       [7,4,1,440,429],[8,3,7,215,188],[9,4,13,313,310],[10,3,16,164,162],[11,4,8,356,351],[12,4,2,367,366],
       [13,3,12,156,154],[14,5,6,521,447],[15,4,14,313,311],[16,4,4,313,304],[17,3,18,136,135],[18,4,10,254,232]
     ].map(([n,p,si,y,yy]) => HOLE([n,p,si,y,yy,0,0,"",""])).map((h, i) => Object.assign(h, {yb: BLUE_YDS[i]}))
+  },
+  ormes: {
+    name: "Les Ormes", short: "Les Ormes", loops: 1, nineTwice: true, lat: 49.199, lon: -2.208,
+    rating: {white:[64.8,113], yellow:[63.0,113]}, tees: ["white","yellow"],
+    meta: "Nine holes twice, with a different stroke index each nine. Par 66 off the whites, 64 off the yellows (3 and 12 become par 3s).",
+    // From Sam's scorecard photo (Dec 2026). [hole, white par, SI, white, yellow, yellow par, note from the card's local rules]
+    holes: [
+      [1,4,5,365,332,4,"Out of bounds right (white stakes)."],
+      [2,4,11,320,308,4,"Out of bounds right (rabbit fence) and behind the green."],
+      [3,4,13,244,188,3,"Out of bounds left of the fairway (white stakes). Par 4 off the whites, par 3 off the yellows."],
+      [4,3,3,186,170,3,"The rabbit fence (out of bounds) starts short of this green. Call-on hole in competitions: check the clubhouse notice."],
+      [5,4,1,408,395,4,"Hardest hole. Out of bounds behind the green (rabbit fence)."],
+      [6,4,17,283,269,4,"Out of bounds right (rabbit fence)."],
+      [7,3,15,151,136,3,"Out of bounds right (rabbit fence)."],
+      [8,4,9,363,351,4,"Out of bounds behind the green (rabbit fence)."],
+      [9,3,7,186,170,3,"Rabbit fence (out of bounds) runs to the back of this tee. Call-on hole in competitions."]
+    ].flatMap(r => [r, [r[0] + 9, r[1], ORMES_BACK_SI[r[0] - 1], r[3], r[4], r[5], r[6]]])
+      .sort((x, y) => x[0] - y[0])
+      .map(([n, p, si, y, yy, py, note]) => Object.assign(HOLE([n, p, si, y, yy, 0, 0, note, ""]), {pw: p, py}))
   },
   wheatlands: {
     name: "Wheatlands", short: "Wheatlands", loops: 2, lat: 49.21, lon: -2.19, rating: null,
@@ -268,7 +289,7 @@ const DEFAULTS = {
   course: "mielles", teeBox: "white",
   clubs: [["LW",88],["SW",106],["GW",124],["PW",137],["9i",150],["8i",161],["7i",170],["6i",177],["5i",185],["4h",214],["5w",229],["3w",240],["Dr",255]],
   log: [], rounds: [],
-  holes: {mielles: COURSES.mielles.holes, wheatlands: COURSES.wheatlands.holes}
+  holes: {mielles: COURSES.mielles.holes, ormes: COURSES.ormes.holes, wheatlands: COURSES.wheatlands.holes}
 };
 
 function factor(s){ return (1 - (BASE_TEMP - s.temp) * 0.002) * (s.soft ? 0.97 : 1); }
@@ -299,6 +320,11 @@ function nearest(list, d){
   for (const c of list){ if (!best || Math.abs(c.typical - d) < Math.abs(best.typical - d)) best = c; }
   return best;
 }
+// Holes whose par changes with the tee (Les Ormes 3 and 12): set par for the tees in use.
+function syncPar(s){
+  for (const k of Object.keys(s.holes || {})) for (const h of s.holes[k] || []) if (h.py) h.par = s.teeBox === "yellow" ? h.py : (h.pw || h.par);
+}
+function teesFor(c){ const C = COURSES[c]; return C.tees || (C.rating ? ["white","yellow","blue"] : []); }
 function yards(s, h){ return s.teeBox === "yellow" && h.yy ? h.yy : s.teeBox === "blue" && h.yb ? h.yb : h.y; }
 function aimFor(s, h, w, dist){
   const side = learnSide(s);
@@ -454,7 +480,8 @@ const open = new Set();
 const pick = {};
 let liveNote = "";
 
-function load(){
+function load(){ const o = load0(); if (teesFor(o.course).length && !teesFor(o.course).includes(o.teeBox)) o.teeBox = teesFor(o.course)[0]; syncPar(o); return o; }
+function load0(){
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch(e){}
   const d = clone(DEFAULTS), out = Object.assign(d, saved);
@@ -529,6 +556,8 @@ function renderTop(){
   $("tee").value = s.teeHour;
   $("strike").value = s.strike;
   $("soft").value = s.soft;
+  const T = teesFor(s.course);
+  $("teeBox").innerHTML = T.map(k => `<option value="${k}">${k === "blue" ? "Blue (winter)" : TEE_NAMES[k]}</option>`).join("");
   $("teeBox").value = s.teeBox;
   $("hcp").value = s.hcp;
   const longer = Math.round((1 / factor(s) - 1) * 100);
@@ -941,7 +970,7 @@ function compass(i){
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.k){ const k = t.dataset.k; s[k] = Math.max(k === "wind" ? 0 : -5, Math.min(k === "wind" ? 45 : 35, s[k] + (+t.dataset.d))); liveNote = "Set by hand."; }
-  else if (t.dataset.course){ s.course = t.dataset.course; open.clear(); save(); render(); liveForecast(); return; }
+  else if (t.dataset.course){ s.course = t.dataset.course; const T = teesFor(s.course); if (T.length && !T.includes(s.teeBox)) s.teeBox = T[0]; syncPar(s); open.clear(); save(); render(); liveForecast(); return; }
   else if (t.dataset.rel !== undefined){ const h = H()[+t.dataset.i]; h.dir = ((s.windFrom - +t.dataset.rel) % 360 + 360) % 360; h.dirSrc = "user"; }
   else if (t.dataset.compass !== undefined){ compass(+t.dataset.compass); return; }
   else if (t.dataset.ld !== undefined){ const i = +t.dataset.i; pick[i] = Object.assign(pick[i] || {}, {d: +t.dataset.ld}); }
@@ -998,7 +1027,7 @@ document.addEventListener("change", e => {
   else if (t.id === "tee"){ s.teeHour = +t.value; applyForecast(); liveNote = ""; save(); render(); liveForecast(); return; }
   else if (t.id === "strike") s.strike = +t.value;
   else if (t.id === "soft") s.soft = +t.value;
-  else if (t.id === "teeBox") s.teeBox = t.value;
+  else if (t.id === "teeBox"){ s.teeBox = t.value; syncPar(s); }
   else if (t.dataset.rtee !== undefined){ setRoundTee(t.dataset.rtee, t.value); return; }
   else if (t.id === "hcp"){ const v = parseFloat(t.value); if (!isNaN(v)) s.hcp = v; }
   else if (t.dataset.pick !== undefined){ const i = +t.dataset.pick; pick[i] = Object.assign(pick[i] || {}, {c: t.value}); return; }
@@ -1055,7 +1084,8 @@ async function liveForecast(){
 
 // ---------- Course map data from OpenStreetMap (same sources as Ace: Overpass for course features, Esri satellite tiles) ----------
 const OSMKEY = c => "caddy-osm-" + c;
-const OSMNAME = {mielles: "Mielles", wheatlands: "Wheatlands"};
+const OSMNAME = {mielles: "Mielles", ormes: "Ormes", wheatlands: "Wheatlands"};
+function osmHole(c, n){ const d = osm[c]; if (!d) return null; return d.holes[n] || (COURSES[c].nineTwice && n > 9 ? d.holes[n - 9] : null) || null; }
 let osm = {};
 function loadOsmCache(c){ try { const o = JSON.parse(localStorage.getItem(OSMKEY(c)) || "null"); if (o) osm[c] = o; } catch(e){} }
 function yd(a, b){ return OGA.haversineYards(a[0], a[1], b[0], b[1]); }
@@ -1114,7 +1144,7 @@ function applyOsm(c){
   const d = osm[c]; if (!d) return 0;
   let n = 0;
   for (const h of s.holes[c]){
-    const g = d.holes[h.n]; if (!g) continue;
+    const g = osmHole(c, h.n); if (!g) continue;
     n++;
     if (h.dir === null || h.dirSrc === "map"){ h.dir = Math.round(brg(g.line[0], g.gc)); h.dirSrc = "map"; }
     if (!h.elevUser && typeof g.rise === "number" && Number.isFinite(g.rise)) h.elev = g.rise;
@@ -1123,7 +1153,7 @@ function applyOsm(c){
 }
 // The local frame for the shot into the green: origin at the middle of the green, +y long, +x right.
 function frameFor(c, h, D){
-  const d = osm[c]; const g = d && d.holes[h.n]; if (!g) return null;
+  const d = osm[c]; const g = osmHole(c, h.n); if (!g) return null;
   let from = g.line[0];
   if (h.par > 3){
     // walk back from the green along the hole line by the length of the approach
@@ -1164,7 +1194,7 @@ let map = null, mapOn = false, mapHole = 0, layer = null, me = null, meMk = null
 function renderMapStatus(){
   const d = osm[s.course], C = COURSES[s.course];
   if (!d){ $("mapStatus").textContent = `No map data for ${C.name} on this phone yet. Tap Load (needs signal; it's saved after).`; return; }
-  const n = Object.keys(d.holes).length;
+  const n = H().filter(h => osmHole(s.course, h.n)).length;
   $("mapStatus").textContent = n ? `${C.name}: ${n} of ${H().length} holes mapped${d.nearby ? " (found by searching nearby: check they're the right course)" : ""}, ${d.greens.length} greens, ${d.hazards.filter(z => z.type === "sand").length} bunkers, ${d.hazards.filter(z => z.type === "water").length} water areas. Hole directions and slopes are set from it.`
     : `OpenStreetMap has no hole lines for ${C.name} yet, so Caddy can't place the holes. The map still shows satellite imagery and live GPS distances to anywhere you tap.`;
 }
@@ -1179,7 +1209,7 @@ async function loadMapData(){
     applyOsm(c); save(); render();
   } catch(e){ $("mapStatus").textContent = "Couldn't reach OpenStreetMap just now. Try again with better signal."; }
 }
-function holeGeo(){ const d = osm[s.course]; return d && d.holes[H()[mapHole].n]; }
+function holeGeo(){ return osmHole(s.course, H()[mapHole].n); }
 function initMap(){
   if (map || !window.L) return;
   map = L.map("map", {zoomControl: false, attributionControl: true});
