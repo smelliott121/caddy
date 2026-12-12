@@ -234,6 +234,20 @@ const BLUE_YDS = [344,451,218,291,267,151,358,147,288,126,280,315,122,386,246,26
 const TEE_NAMES = {white: "White", yellow: "Yellow", blue: "Blue"};
 // Sam's own tee clubs off the blues (round of 5 Dec 2026). Caddy plans the rest of each hole from these.
 const BLUE_TEE_CLUBS = ["Dr","Dr","3w","5w","7i","8i","Dr","8i","5i","PW","4h","6i","PW","5w","7i","6i","GW","5w"];
+// Les Ormes, per hole on the first nine (the back nine is the same holes): Sam's description of the slope, Caddy's
+// estimate of it in yards, a note on the layout, and greenside bunkers measured off Sam's Hole19 screenshots
+// (Dec 2026) as [yards right of the middle of the green, yards long (+) or short (-)].
+const ORMES_LAYOUT = [
+  [-10, "Downhill. Two bunkers short-right of the green; a small one left of the fairway well short. Out of bounds right.", [[9,-14],[16,-14]]],
+  [10, "Back up the hill. Bunkers left of the green and right-front, another short-right about 18 short.", [[-19,-4],[9,6],[4,-17]]],
+  [0, "Flat. Clubhouse and car park all down the left (out of bounds). Bunkers right of the green and two on the left 35 and 50 short.", [[13,0],[7,-12],[-11,-35],[-25,-50]]],
+  [6, "Green sits up on a hill. Two bunkers short-left of it. Trees left.", [[-9,-19],[-2,-23]]],
+  [0, "Up slightly, then back down. Long and narrow with trees both sides. Bunker front-left of the green.", [[-11,-5]]],
+  [5, "Slightly uphill. Bunker short-left of the green, another in the middle of the fairway about 45 short.", [[-12,-15],[0,-47]]],
+  [8, "Elevated green with four bunkers: two short-left, two short-right.", [[-16,-10],[-12,-12],[11,-8],[5,-14]]],
+  [0, "Flat-ish. Narrow between trees, no bunkers at the green.", []],
+  [-10, "Downhill, over trees and scrub all the way: it has to carry. Bunker left of the green, another short-right.", [[-15,2],[7,-15]]]
+];
 // Les Ormes back nine: same holes, different stroke index (from the card).
 const ORMES_BACK_SI = [6,12,14,4,2,18,16,10,8];
 const COURSES = {
@@ -264,7 +278,8 @@ const COURSES = {
       [9,3,7,186,170,3,"Rabbit fence (out of bounds) runs to the back of this tee. Call-on hole in competitions."]
     ].flatMap(r => [r, [r[0] + 9, r[1], ORMES_BACK_SI[r[0] - 1], r[3], r[4], r[5], r[6]]])
       .sort((x, y) => x[0] - y[0])
-      .map(([n, p, si, y, yy, py, note]) => Object.assign(HOLE([n, p, si, y, yy, 0, 0, note, ""]), {pw: p, py}))
+      .map(([n, p, si, y, yy, py, note]) => { const L = ORMES_LAYOUT[(n - 1) % 9];
+        return Object.assign(HOLE([n, p, si, y, yy, L[0], 0, L[1] + " " + note, ""]), {pw: p, py, elevUser: true, hz: L[2]}); })
   },
   wheatlands: {
     name: "Wheatlands", short: "Wheatlands", loops: 2, lat: 49.21, lon: -2.19, rating: null,
@@ -480,7 +495,10 @@ const open = new Set();
 const pick = {};
 let liveNote = "";
 
-function load(){ const o = load0(); if (teesFor(o.course).length && !teesFor(o.course).includes(o.teeBox)) o.teeBox = teesFor(o.course)[0]; syncPar(o); return o; }
+function load(){ const o = load0();
+  // Bring layout added later (slopes, notes, bunkers) into holes saved before it existed, keeping your own edits.
+  for (const k of Object.keys(COURSES)) (o.holes[k] || []).forEach((h, i) => { const d = COURSES[k].holes[i];
+    if (d && d.hz && h.hz === undefined){ h.hz = clone(d.hz); if (!h.elevUser){ h.elev = d.elev; h.elevUser = true; } if (!h.note || h.note === d.note.slice(d.note.lastIndexOf(h.note))) h.note = d.note; } }); if (teesFor(o.course).length && !teesFor(o.course).includes(o.teeBox)) o.teeBox = teesFor(o.course)[0]; syncPar(o); return o; }
 function load0(){
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch(e){}
@@ -1158,7 +1176,12 @@ function applyOsm(c){
 }
 // The local frame for the shot into the green: origin at the middle of the green, +y long, +x right.
 function frameFor(c, h, D){
-  const d = osm[c]; const g = osmHole(c, h.n); if (!g) return null;
+  const d = osm[c]; const g = osmHole(c, h.n);
+  if (!g){
+    if (!h.hz || !h.hz.length) return null;
+    const ring = (x, y, r) => Array.from({length: 10}, (_, k) => [x + r * Math.cos(k * Math.PI / 5), y + r * Math.sin(k * Math.PI / 5)]);
+    return {green: null, hazards: h.hz.map(([x, y]) => ({type: "sand", poly: ring(x, y, 4)})), from: null, bearing: null};
+  }
   let from = g.line[0];
   if (h.par > 3){
     // walk back from the green along the hole line by the length of the approach
