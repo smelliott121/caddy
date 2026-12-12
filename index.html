@@ -1052,7 +1052,12 @@ function appBar(){
   $("installApp").hidden = !installEvt;
   $("appbar").hidden = !msg && !installEvt;
 }
-if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && window.isSecureContext){
+  // When a new version of Caddy arrives, switch to it straight away instead of on the next launch.
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && navigator.serviceWorker.controller){ reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => { r.update().catch(() => {}); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") r.update().catch(() => {}); }); }).catch(() => {});
+}
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; appBar(); });
 window.addEventListener("appinstalled", () => { installEvt = null; appBar(); });
 window.addEventListener("online", () => { appBar(); liveForecast(); });

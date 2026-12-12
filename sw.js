@@ -1,13 +1,13 @@
 // Caddy offline support. The app itself is cached so it opens with no signal on the course;
 // weather and map data still need a connection, and Caddy falls back to what it last saved.
-const VERSION = "caddy-v2";
+const VERSION = "caddy-v3";
 const SHELL = ["./", "index.html", "oga-core.js", "manifest.webmanifest", "icons/caddy-192.png", "icons/caddy-512.png", "icons/apple-touch-icon.png"];
 const LIBS = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const TILES = /^https:\/\/server\.arcgisonline\.com\//;
 const MAX_TILES = 600;
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: "reload"})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -19,7 +19,7 @@ self.addEventListener("activate", e => {
 async function networkFirst(req){
   const cache = await caches.open(VERSION);
   try {
-    const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 3500))]);
+    const res = await Promise.race([fetch(req, {cache: "no-cache"}), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 3500))]);
     if (res && res.ok) cache.put(req, res.clone());
     return res;
   } catch(e){
